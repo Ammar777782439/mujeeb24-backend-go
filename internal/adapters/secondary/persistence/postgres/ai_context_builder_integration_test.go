@@ -248,14 +248,30 @@ func TestAutoReplyContextBuilderGroundsCatalogAgainstPostgres(t *testing.T) {
 		contextValue.CatalogManifest.TotalActiveItems != 1 {
 		t.Fatalf("missing merchant-scoped catalog manifest: %#v", contextValue.CatalogManifest)
 	}
-	// A new conversation without a focus must not use keyword search or
-	// silently attach a product based on the incoming message alone.
+	// Direct in-context catalog mode supplies the bounded active catalog even
+	// without a persisted conversation focus. The message text must not be used
+	// as an implicit keyword filter or to invent a narrower focus.
 	unfocused, unfocusedErr := builder.Build(ctx, ports.CustomerSalesContextInput{
-		BusinessID: businessID, ConversationID: conversationID, Text: "iPhone 15", Channel: "whatsapp",
+		BusinessID: businessID, ConversationID: conversationID, Text: "أبحث عن شيء آخر", Channel: "whatsapp",
 	})
-	if unfocusedErr != nil || len(unfocused.CatalogEvidence) != 0 || len(unfocused.OfferEvidence) != 0 ||
-		unfocused.CatalogManifest == nil || unfocused.CatalogManifest.TotalActiveItems != 1 {
-		t.Fatalf("unfocused retrieval leaked item-level evidence: %#v err=%v", unfocused, unfocusedErr)
+	if unfocusedErr != nil {
+		t.Fatalf("build direct in-context catalog: %v", unfocusedErr)
+	}
+	if unfocused.CatalogManifest == nil || unfocused.CatalogManifest.TotalActiveItems != 1 ||
+		len(unfocused.CatalogEvidence) != 1 || unfocused.CatalogEvidence[0].Reference != itemID ||
+		len(unfocused.OfferEvidence) != 206 || len(unfocused.VariantEvidence) != 206 {
+		t.Fatalf("direct in-context catalog mismatch: items=%d offers=%d variants=%d manifest=%#v",
+			len(unfocused.CatalogEvidence), len(unfocused.OfferEvidence), len(unfocused.VariantEvidence), unfocused.CatalogManifest)
+	}
+	for _, evidence := range unfocused.OfferEvidence {
+		if evidence.CatalogItemReference != itemID || evidence.Status != "active" {
+			t.Fatalf("unfocused catalog included an offer outside the active merchant item: %#v", evidence)
+		}
+	}
+	for _, evidence := range unfocused.VariantEvidence {
+		if evidence.CatalogItemReference != itemID || evidence.Status != "active" {
+			t.Fatalf("unfocused catalog included a variant outside the active merchant item: %#v", evidence)
+		}
 	}
 	otherContext, err := builder.Build(ctx, ports.CustomerSalesContextInput{BusinessID: otherBusinessID, ConversationID: conversationID, Text: "iPhone"})
 	if err == nil || otherContext.Business.Reference != "" {
