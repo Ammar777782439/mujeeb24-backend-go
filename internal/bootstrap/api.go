@@ -156,6 +156,7 @@ func newAPIWithExternalAndAuthentication(database *postgres.Adapter, address str
 				ProviderBrands: postgres.NewProviderBrandRepository(database),
 				Businesses:     postgres.NewBusinessRepository(database),
 				Connections:    postgres.NewChannelConnectionRepository(database),
+				Capabilities:   postgres.NewChannelCapabilityRepository(database),
 				RedirectURI:    external.ChannelProvisioningRedirectURI,
 			}
 			provisioningService = &service
