@@ -88,10 +88,10 @@ func BuildWorker(ctx context.Context, cfg config.ProcessConfig) (*WorkerRuntime,
 				ConversationMediaObjects: conversationMediaReader,
 				Capabilities:             capabilityRepository,
 			},
-			Provider: external.SocialAPI,
-			Messages: postgres.NewOutboundMessageRepository(database),
+			Provider:           external.SocialAPI,
+			Messages:           postgres.NewOutboundMessageRepository(database),
 			CapabilityRecorder: capabilityRepository,
-			Owner:    runtime.WorkerOwner,
+			Owner:              runtime.WorkerOwner,
 		}
 	}
 	if cfg.CustomerSalesEnabled {
