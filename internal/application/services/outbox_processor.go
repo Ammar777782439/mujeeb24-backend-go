@@ -14,13 +14,14 @@ import (
 const OutboundSendCommandType = "channel.send_message"
 
 type OutboxProcessor struct {
-	Outbox   ports.OutboxStore
-	Resolver ports.OutboundDeliveryResolver
-	Provider ports.ChannelProvider
-	Messages ports.ProviderAcceptanceRecorder
-	Owner    string
-	LeaseFor time.Duration
-	Now      func() time.Time
+	Outbox             ports.OutboxStore
+	Resolver           ports.OutboundDeliveryResolver
+	Provider           ports.ChannelProvider
+	Messages           ports.ProviderAcceptanceRecorder
+	CapabilityRecorder ports.VerifiedOutboundMediaCapabilityRecorder
+	Owner              string
+	LeaseFor           time.Duration
+	Now                func() time.Time
 }
 
 func (p OutboxProcessor) Process(ctx context.Context, entryID string) error {
@@ -85,6 +86,23 @@ func (p OutboxProcessor) Process(ctx context.Context, entryID string) error {
 	}
 	if result.ProviderMessageID != "" {
 		resultCode += ":" + result.ProviderMessageID
+	}
+	// A successful provider acceptance is the only runtime evidence used to
+	// mark outbound media as verified for this exact channel connection.
+	// Capability persistence is best-effort: it must never turn an already
+	// accepted customer message into a failed delivery.
+	if len(delivery.Attachments) > 0 && result.ProviderMessageID != "" && p.CapabilityRecorder != nil {
+		if err := p.CapabilityRecorder.MarkOutboundMediaVerified(
+			ctx,
+			record.BusinessID,
+			delivery.ConnectionID,
+			p.Now().UTC(),
+			"provider_send_accepted_with_media",
+		); err != nil {
+			log.Printf("[ChannelCapability] stage=outbound_media_verification_persist_failed business=%s connection=%s err=%v", record.BusinessID, delivery.ConnectionID, err)
+		} else {
+			log.Printf("[ChannelCapability] stage=outbound_media_verified business=%s connection=%s channel=%s", record.BusinessID, delivery.ConnectionID, delivery.Channel)
+		}
 	}
 	_, err = p.Outbox.MarkCompleted(ctx, record.ID, ports.OutboxCompletion{Owner: owner(record, p.Owner), Token: token(record), ResultCode: resultCode, CompletedAt: p.Now().UTC(), UpdatedAt: p.Now().UTC()})
 	if err != nil {

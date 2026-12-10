@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/Ammar777782439/mujeeb24-backend-go/internal/application/ports"
 )
@@ -51,4 +53,98 @@ func (r *ChannelCapabilityRepository) ListByConnection(ctx context.Context, busi
 	return items, nil
 }
 
+// MarkOutboundMediaVerified is called only after the provider has accepted a
+// message with at least one media attachment. It is tenant-scoped and refuses
+// to write against a missing, inactive, or cross-business connection.
+func (r *ChannelCapabilityRepository) MarkOutboundMediaVerified(ctx context.Context, businessID, connectionID string, checkedAt time.Time, evidenceSource string) error {
+	if r == nil || r.adapter == nil {
+		return ErrPoolClosed
+	}
+	if strings.TrimSpace(businessID) == "" || strings.TrimSpace(connectionID) == "" {
+		return invalidRepositoryInput("channel_capability.mark_outbound_media_verified", "business and connection ids are required")
+	}
+	evidenceSource = strings.TrimSpace(evidenceSource)
+	if evidenceSource == "" {
+		return invalidRepositoryInput("channel_capability.mark_outbound_media_verified", "evidence source is required")
+	}
+	if checkedAt.IsZero() {
+		return invalidRepositoryInput("channel_capability.mark_outbound_media_verified", "checked_at is required")
+	}
+	executor, err := r.adapter.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	var recordedConnectionID string
+	err = executor.QueryRow(ctx, `
+		INSERT INTO channel_connection_capabilities
+			(connection_id, capability, enabled, checked_at, evidence_source)
+		SELECT cc.id, 'media_outbound', TRUE, $3, $4
+		FROM channel_connections AS cc
+		WHERE cc.business_id = $1::uuid
+		  AND cc.id = $2::uuid
+		  AND cc.status = 'active'
+		ON CONFLICT (connection_id, capability)
+		DO UPDATE SET
+			enabled = EXCLUDED.enabled,
+			checked_at = EXCLUDED.checked_at,
+			evidence_source = EXCLUDED.evidence_source
+		RETURNING connection_id::text
+	`, businessID, connectionID, checkedAt.UTC(), evidenceSource).Scan(&recordedConnectionID)
+	if err != nil {
+		return classifyRepositoryGetError("channel_capability.mark_outbound_media_verified", err)
+	}
+	return nil
+}
+
+// InitializeForConnectedChannel records capabilities declared by the
+// SocialAPI unified inbox contract as soon as the matching connection is
+// active. The contract documents attachments on the shared send-message
+// endpoint; actual provider acceptance is recorded later by the outbox worker.
+func (r *ChannelCapabilityRepository) InitializeForConnectedChannel(ctx context.Context, businessID, connectionID, providerRef, channel string, checkedAt time.Time) error {
+	if r == nil || r.adapter == nil {
+		return ErrPoolClosed
+	}
+	if strings.TrimSpace(businessID) == "" || strings.TrimSpace(connectionID) == "" {
+		return invalidRepositoryInput("channel_capability.initialize_connected", "business and connection ids are required")
+	}
+	providerRef = strings.ToLower(strings.TrimSpace(providerRef))
+	channel = strings.ToLower(strings.TrimSpace(channel))
+	if providerRef != "socialapi" {
+		return invalidRepositoryInput("channel_capability.initialize_connected", "unsupported capability provider")
+	}
+	switch channel {
+	case "facebook", "instagram", "whatsapp":
+	default:
+		return invalidRepositoryInput("channel_capability.initialize_connected", "unsupported social channel")
+	}
+	if checkedAt.IsZero() {
+		return invalidRepositoryInput("channel_capability.initialize_connected", "checked_at is required")
+	}
+	executor, err := r.adapter.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	const evidence = "provider_contract:socialapi.inbox.send_message.attachments"
+	_, err = executor.Exec(ctx, `
+		INSERT INTO channel_connection_capabilities
+			(connection_id, capability, enabled, checked_at, evidence_source)
+		SELECT cc.id, 'media_outbound', TRUE, $5, $6
+		FROM channel_connections AS cc
+		WHERE cc.business_id = $1::uuid
+		  AND cc.id = $2::uuid
+		  AND cc.provider_ref = $3
+		  AND cc.channel = $4
+		  AND cc.status = 'active'
+		ON CONFLICT (connection_id, capability)
+		DO NOTHING
+	`, businessID, connectionID, providerRef, channel, checkedAt.UTC(), evidence)
+	if err != nil {
+		return classifyRepositoryWriteError("channel_capability.initialize_connected", err)
+	}
+	return nil
+}
+
 var _ ports.ChannelCapabilityRepository = (*ChannelCapabilityRepository)(nil)
+var _ ports.VerifiedOutboundMediaCapabilityRecorder = (*ChannelCapabilityRepository)(nil)
+var _ ports.ChannelCapabilityInitializer = (*ChannelCapabilityRepository)(nil)
+var _ ports.VerifiedOutboundMediaCapabilityRecorder = (*ChannelCapabilityRepository)(nil)
