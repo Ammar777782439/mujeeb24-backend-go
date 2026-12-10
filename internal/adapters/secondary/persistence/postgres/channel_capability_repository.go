@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ammar777782439/mujeeb24-backend-go/internal/application/ports"
+	"github.com/Ammar777782439/mujeeb24-backend-go/internal/application/ports"
 )
 
 type ChannelCapabilityRepository struct {
