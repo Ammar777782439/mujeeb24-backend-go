@@ -25,6 +25,7 @@ type ChannelProvisioningService struct {
 	ProviderBrands ports.ProviderBrandStore
 	Businesses     ports.BusinessRepository
 	Connections    ports.ChannelProvisioningConnectionStore
+	Capabilities   ports.ChannelCapabilityInitializer
 	RedirectURI    string
 	SecretRef      func(sessionID string) string
 }
@@ -274,6 +275,16 @@ func (s ChannelProvisioningService) completeWithExistingConnection(ctx context.C
 }
 
 func (s ChannelProvisioningService) markConnected(ctx context.Context, session ports.ChannelProvisioningSession, authorization ports.SocialAuthorization, connectionID string) (ports.ChannelProvisioningSession, error) {
+	// Initialize the provider-declared outbound media capability only after
+	// the connection is active. The repository validates tenant, provider,
+	// channel and active state; the outbox worker later upgrades the evidence
+	// to an actual provider-accepted media send.
+	if s.Capabilities != nil {
+		if err := s.Capabilities.InitializeForConnectedChannel(ctx, session.BusinessID, connectionID, session.ProviderRef, session.Channel, time.Now().UTC()); err != nil {
+			log.Printf("[ChannelCapability] stage=connection_initialization_failed business=%s connection=%s provider=%s channel=%s err=%v",
+				session.BusinessID, connectionID, session.ProviderRef, session.Channel, err)
+		}
+	}
 	return s.Sessions.MarkProvisioning(ctx, session.BusinessID, session.ID, ports.ChannelProvisioningPatch{Status: ports.ProvisioningConnected, ProviderAccountRef: stringPtr(authorization.ProviderAccountRef), ProviderConnectionRef: stringPtr(authorization.ProviderConnectionRef), ChannelConnectionID: stringPtr(connectionID)})
 }
 
