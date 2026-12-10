@@ -110,11 +110,9 @@ func TestManualOutboundConversationImageIsAtomicInPostgres(t *testing.T) {
 	`, connectionID, businessID, now); err != nil {
 		t.Fatalf("insert channel connection: %v", err)
 	}
-	if _, err := adapter.Pool().Exec(ctx, `
-		INSERT INTO channel_connection_capabilities (connection_id, capability, enabled, checked_at, evidence_source)
-		VALUES ($1::uuid, 'media_outbound', true, $2, 'socialapi outbound image contract integration test')
-	`, connectionID, now); err != nil {
-		t.Fatalf("insert outbound media capability: %v", err)
+	capabilityRepository := NewChannelCapabilityRepository(adapter)
+	if err := capabilityRepository.MarkOutboundMediaVerified(ctx, businessID, connectionID, now, "provider_send_accepted_with_media"); err != nil {
+		t.Fatalf("record verified outbound media capability: %v", err)
 	}
 	if _, err := adapter.Pool().Exec(ctx, `
 		INSERT INTO customers (id, business_id, profile, contact_points, status, created_at, updated_at)
@@ -163,7 +161,7 @@ func TestManualOutboundConversationImageIsAtomicInPostgres(t *testing.T) {
 		References:              NewConversationReferenceRepository(adapter),
 		Connections:             NewChannelConnectionRepository(adapter),
 		MediaAttachmentsEnabled: true,
-		Capabilities:            NewChannelCapabilityRepository(adapter),
+		Capabilities:            capabilityRepository,
 		MediaAssets:             mediaAssets,
 		Attachments:             attachments,
 		Outbound:                outbound,
