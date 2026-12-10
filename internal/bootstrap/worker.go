@@ -77,8 +77,8 @@ func BuildWorker(ctx context.Context, cfg config.ProcessConfig) (*WorkerRuntime,
 	capabilityRepository := postgres.NewChannelCapabilityRepository(database)
 	if external.SocialAPI != nil {
 		runtime.Processor = &services.OutboxProcessor{
-			Outbox:             outbox,
-			Resolver:           services.MujeebOutboundDeliveryResolver{
+			Outbox: outbox,
+			Resolver: services.MujeebOutboundDeliveryResolver{
 				OutboundRepository:       postgres.NewOutboundMessageRepository(database),
 				ReferenceRepository:      postgres.NewConversationReferenceRepository(database),
 				ConnectionRepository:     postgres.NewChannelConnectionRepository(database),
