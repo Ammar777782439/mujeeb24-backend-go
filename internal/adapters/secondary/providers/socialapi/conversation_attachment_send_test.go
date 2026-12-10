@@ -27,17 +27,18 @@ func TestSendMessageSupportsMessengerGenericAttachments(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method != http.MethodPost {
-					t.Fatalf("method = %s, want POST", r.Method)
+					t.Errorf("method = %s, want POST", r.Method)
 				}
 				var request struct {
 					AccountID     string `json:"account_id"`
 					AttachmentURL string `json:"attachment_url"`
 				}
 				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-					t.Fatalf("decode request: %v", err)
+					t.Errorf("decode request: %v", err)
+					return
 				}
 				if request.AccountID != "account-1" || request.AttachmentURL != tc.url {
-					t.Fatalf("unexpected provider request: %#v", request)
+					t.Errorf("unexpected provider request: %#v", request)
 				}
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = io.WriteString(w, `{"success":true,"message_ids":["provider-message-1"]}`)
