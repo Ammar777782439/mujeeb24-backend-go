@@ -74,6 +74,7 @@ func BuildWorker(ctx context.Context, cfg config.ProcessConfig) (*WorkerRuntime,
 			Objects:     conversationObjects,
 		}
 	}
+	capabilityRepository := postgres.NewChannelCapabilityRepository(database)
 	if external.SocialAPI != nil {
 		runtime.Processor = &services.OutboxProcessor{
 			Outbox: outbox,
@@ -85,10 +86,11 @@ func BuildWorker(ctx context.Context, cfg config.ProcessConfig) (*WorkerRuntime,
 				MediaObjects:             objects,
 				ConversationAttachments:  postgres.NewMessageAttachmentRepository(database),
 				ConversationMediaObjects: conversationMediaReader,
-				Capabilities:             postgres.NewChannelCapabilityRepository(database),
+				Capabilities:             capabilityRepository,
 			},
 			Provider: external.SocialAPI,
 			Messages: postgres.NewOutboundMessageRepository(database),
+			CapabilityRecorder: capabilityRepository,
 			Owner:    runtime.WorkerOwner,
 		}
 	}
