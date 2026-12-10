@@ -996,7 +996,7 @@ func (c *Client) SendMessage(ctx context.Context, command ports.SendMessageComma
 	}
 	for _, attachment := range command.Attachments {
 		uri, parseErr := url.Parse(strings.TrimSpace(attachment.URL))
-		providerType, supported := socialAPIAttachmentType(command.Channel, attachment.Type)
+		_, supported := socialAPIAttachmentType(command.Channel, attachment.Type)
 		// SocialAPI infers attachment type from the URL extension. A URL without
 		// an extension cannot be dispatched reliably through attachment_url.
 		lastSegment := ""
@@ -1008,7 +1008,6 @@ func (c *Client) SendMessage(ctx context.Context, command ports.SendMessageComma
 			!supported || !strings.Contains(lastSegment, ".") || strings.HasSuffix(lastSegment, ".") {
 			return ports.ProviderSendResult{}, fmt.Errorf("%w: invalid media URL or unsupported attachment type for channel", ErrInvalidRequest)
 		}
-		_ = providerType // the provider infers the concrete type from the URL extension.
 		request.AttachmentURL = strings.TrimSpace(attachment.URL)
 	}
 	if len(command.Buttons) > 0 {
