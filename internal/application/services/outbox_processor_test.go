@@ -137,14 +137,13 @@ func TestOutboxProcessorDeadLettersUnavailableConversationMediaWithoutProviderCa
 	}
 }
 
-
 type processorCapabilityRecorder struct {
-	businessID    string
-	connectionID  string
-	checkedAt     time.Time
+	businessID     string
+	connectionID   string
+	checkedAt      time.Time
 	evidenceSource string
-	err           error
-	calls         int
+	err            error
+	calls          int
 }
 
 func (r *processorCapabilityRecorder) MarkOutboundMediaVerified(_ context.Context, businessID, connectionID string, checkedAt time.Time, evidenceSource string) error {
@@ -172,8 +171,10 @@ func TestOutboxProcessorRecordsMediaCapabilityOnlyAfterProviderAcceptance(t *tes
 			Attachments: []ports.OutboundAttachment{{Type: "image", URL: "https://media.example.test/image.jpg"}},
 			Channel: "instagram", IdempotencyKey: "idem-media",
 		}},
-		Provider: provider, CapabilityRecorder: recorder,
-		Owner: "worker-1", Now: func() time.Time { return now },
+		Provider:           provider,
+		CapabilityRecorder: recorder,
+		Owner:              "worker-1",
+		Now:                func() time.Time { return now },
 	}
 	if err := processor.Process(context.Background(), "entry-media"); err != nil {
 		t.Fatalf("Process: %v", err)
@@ -201,8 +202,10 @@ func TestOutboxProcessorDoesNotRecordCapabilityForTextOnlySend(t *testing.T) {
 			ProviderConversationID: "conversation-1", Text: "hello",
 			Channel: "instagram", IdempotencyKey: "idem-text",
 		}},
-		Provider: &processorProvider{}, CapabilityRecorder: recorder,
-		Owner: "worker-1", Now: func() time.Time { return time.Unix(300, 0) },
+		Provider:           &processorProvider{},
+		CapabilityRecorder: recorder,
+		Owner:              "worker-1",
+		Now:                func() time.Time { return time.Unix(300, 0) },
 	}
 	if err := processor.Process(context.Background(), "entry-text"); err != nil {
 		t.Fatalf("Process: %v", err)
@@ -226,8 +229,10 @@ func TestOutboxProcessorCapabilityPersistenceFailureDoesNotUndoProviderAcceptanc
 			Attachments: []ports.OutboundAttachment{{Type: "image", URL: "https://media.example.test/image.jpg"}},
 			Channel: "whatsapp", IdempotencyKey: "idem-media",
 		}},
-		Provider: &processorProvider{}, CapabilityRecorder: recorder,
-		Owner: "worker-1", Now: func() time.Time { return time.Unix(400, 0) },
+		Provider:           &processorProvider{},
+		CapabilityRecorder: recorder,
+		Owner:              "worker-1",
+		Now:                func() time.Time { return time.Unix(400, 0) },
 	}
 	if err := processor.Process(context.Background(), "entry-media"); err != nil {
 		t.Fatalf("accepted provider send must not fail because capability persistence failed: %v", err)
