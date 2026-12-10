@@ -137,22 +137,7 @@ func (r *ChannelCapabilityRepository) InitializeForConnectedChannel(ctx context.
 		  AND cc.channel = $4
 		  AND cc.status = 'active'
 		ON CONFLICT (connection_id, capability)
-		DO UPDATE SET
-			enabled = CASE
-				WHEN channel_connection_capabilities.evidence_source IN ('manual_operator_test', 'provider_send_accepted_with_media')
-				THEN channel_connection_capabilities.enabled
-				ELSE EXCLUDED.enabled
-			END,
-			checked_at = CASE
-				WHEN channel_connection_capabilities.evidence_source IN ('manual_operator_test', 'provider_send_accepted_with_media')
-				THEN channel_connection_capabilities.checked_at
-				ELSE EXCLUDED.checked_at
-			END,
-			evidence_source = CASE
-				WHEN channel_connection_capabilities.evidence_source IN ('manual_operator_test', 'provider_send_accepted_with_media')
-				THEN channel_connection_capabilities.evidence_source
-				ELSE EXCLUDED.evidence_source
-			END
+		DO NOTHING
 		RETURNING connection_id::text
 	`, businessID, connectionID, providerRef, channel, checkedAt.UTC(), evidence).Scan(&recordedConnectionID)
 	if err != nil {
