@@ -995,11 +995,21 @@ func (c *Client) SendMessage(ctx context.Context, command ports.SendMessageComma
 		return ports.ProviderSendResult{}, fmt.Errorf("%w: too many attachments", ErrInvalidRequest)
 	}
 	for _, attachment := range command.Attachments {
-		uri, parseErr := url.Parse(attachment.URL)
-		if parseErr != nil || uri.Scheme != "https" || uri.Host == "" || attachment.Type != "image" {
-			return ports.ProviderSendResult{}, fmt.Errorf("%w: invalid media URL or type", ErrInvalidRequest)
+		uri, parseErr := url.Parse(strings.TrimSpace(attachment.URL))
+		providerType, supported := socialAPIAttachmentType(command.Channel, attachment.Type)
+		// SocialAPI infers attachment type from the URL extension. A URL without
+		// an extension cannot be dispatched reliably through attachment_url.
+		lastSegment := ""
+		if uri != nil {
+			lastSlash := strings.LastIndex(uri.Path, "/")
+			lastSegment = uri.Path[lastSlash+1:]
 		}
-		request.AttachmentURL = attachment.URL
+		if parseErr != nil || uri.Scheme != "https" || uri.Host == "" || uri.User != nil ||
+			!supported || !strings.Contains(lastSegment, ".") || strings.HasSuffix(lastSegment, ".") {
+			return ports.ProviderSendResult{}, fmt.Errorf("%w: invalid media URL or unsupported attachment type for channel", ErrInvalidRequest)
+		}
+		_ = providerType // the provider infers the concrete type from the URL extension.
+		request.AttachmentURL = strings.TrimSpace(attachment.URL)
 	}
 	if len(command.Buttons) > 0 {
 		if command.Channel != "instagram" && command.Channel != "facebook" && command.Channel != "whatsapp" {
@@ -1034,6 +1044,29 @@ func (c *Client) SendMessage(ctx context.Context, command ports.SendMessageComma
 		messageID = response.MessageIDs[0]
 	}
 	return ports.ProviderSendResult{ProviderRequestID: requestID, ProviderMessageID: messageID, Status: channel.DeliveryAccepted}, nil
+}
+
+// socialAPIAttachmentType applies the channel-specific attachment contract.
+// Messenger (the Facebook channel) supports the provider's generic image,
+// video, audio and file attachment_url flow. Instagram remains image-only
+// per the integration's verified behavior; WhatsApp remains image-only until
+// a channel-specific non-image contract is established.
+func socialAPIAttachmentType(channelName, attachmentType string) (string, bool) {
+	kind := strings.ToLower(strings.TrimSpace(attachmentType))
+	switch strings.ToLower(strings.TrimSpace(channelName)) {
+	case "facebook":
+		switch kind {
+		case "image", "video", "audio":
+			return kind, true
+		case "document", "file":
+			return "file", true
+		}
+	case "instagram", "whatsapp":
+		if kind == "image" {
+			return "image", true
+		}
+	}
+	return "", false
 }
 
 func (c *Client) GetDeliveryStatus(ctx context.Context, reference ports.DeliveryReference) (channel.DeliveryStatus, error) {
