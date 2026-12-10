@@ -139,7 +139,7 @@ func (r *ChannelCapabilityRepository) InitializeForConnectedChannel(ctx context.
 		DO NOTHING
 	`, businessID, connectionID, providerRef, channel, checkedAt.UTC(), evidence)
 	if err != nil {
-		return &RepositoryError{Operation: "channel_capability.initialize_connected", Kind: RepositoryInvalid, Err: err}
+		return classifyRepositoryWriteError("channel_capability.initialize_connected", err)
 	}
 	return nil
 }
