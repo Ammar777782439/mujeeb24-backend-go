@@ -22,3 +22,10 @@ type ChannelCapabilityRepository interface {
 type VerifiedOutboundMediaCapabilityRecorder interface {
 	MarkOutboundMediaVerified(ctx context.Context, businessID, connectionID string, checkedAt time.Time, evidenceSource string) error
 }
+
+// ChannelCapabilityInitializer seeds provider-contract capabilities immediately
+// after a channel connection becomes active. Runtime delivery evidence may
+// later replace the contract evidence with a stronger source.
+type ChannelCapabilityInitializer interface {
+	InitializeForConnectedChannel(ctx context.Context, businessID, connectionID, providerRef, channel string, checkedAt time.Time) error
+}
