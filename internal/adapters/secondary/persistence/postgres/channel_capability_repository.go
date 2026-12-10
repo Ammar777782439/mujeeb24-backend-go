@@ -125,8 +125,7 @@ func (r *ChannelCapabilityRepository) InitializeForConnectedChannel(ctx context.
 		return err
 	}
 	const evidence = "provider_contract:socialapi.inbox.send_message.attachments"
-	var recordedConnectionID string
-	err = executor.QueryRow(ctx, `
+	_, err = executor.Exec(ctx, `
 		INSERT INTO channel_connection_capabilities
 			(connection_id, capability, enabled, checked_at, evidence_source)
 		SELECT cc.id, 'media_outbound', TRUE, $5, $6
@@ -138,10 +137,9 @@ func (r *ChannelCapabilityRepository) InitializeForConnectedChannel(ctx context.
 		  AND cc.status = 'active'
 		ON CONFLICT (connection_id, capability)
 		DO NOTHING
-		RETURNING connection_id::text
-	`, businessID, connectionID, providerRef, channel, checkedAt.UTC(), evidence).Scan(&recordedConnectionID)
+	`, businessID, connectionID, providerRef, channel, checkedAt.UTC(), evidence)
 	if err != nil {
-		return classifyRepositoryGetError("channel_capability.initialize_connected", err)
+		return &RepositoryError{Operation: "channel_capability.initialize_connected", Kind: RepositoryInvalid, Err: err}
 	}
 	return nil
 }
