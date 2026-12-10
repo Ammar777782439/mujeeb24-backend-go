@@ -14,14 +14,14 @@ import (
 const OutboundSendCommandType = "channel.send_message"
 
 type OutboxProcessor struct {
-	Outbox   ports.OutboxStore
-	Resolver ports.OutboundDeliveryResolver
-	Provider ports.ChannelProvider
-	Messages ports.ProviderAcceptanceRecorder
+	Outbox             ports.OutboxStore
+	Resolver           ports.OutboundDeliveryResolver
+	Provider           ports.ChannelProvider
+	Messages           ports.ProviderAcceptanceRecorder
 	CapabilityRecorder ports.VerifiedOutboundMediaCapabilityRecorder
-	Owner    string
-	LeaseFor time.Duration
-	Now      func() time.Time
+	Owner              string
+	LeaseFor           time.Duration
+	Now                func() time.Time
 }
 
 func (p OutboxProcessor) Process(ctx context.Context, entryID string) error {
@@ -91,7 +91,7 @@ func (p OutboxProcessor) Process(ctx context.Context, entryID string) error {
 	// mark outbound media as verified for this exact channel connection.
 	// Capability persistence is best-effort: it must never turn an already
 	// accepted customer message into a failed delivery.
-	if len(delivery.Attachments) > 0 && p.CapabilityRecorder != nil {
+	if len(delivery.Attachments) > 0 && result.ProviderMessageID != "" && p.CapabilityRecorder != nil {
 		if err := p.CapabilityRecorder.MarkOutboundMediaVerified(
 			ctx,
 			record.BusinessID,
