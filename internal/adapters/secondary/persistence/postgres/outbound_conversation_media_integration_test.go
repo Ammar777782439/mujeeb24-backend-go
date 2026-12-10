@@ -111,8 +111,34 @@ func TestManualOutboundConversationImageIsAtomicInPostgres(t *testing.T) {
 		t.Fatalf("insert channel connection: %v", err)
 	}
 	capabilityRepository := NewChannelCapabilityRepository(adapter)
+	if err := capabilityRepository.InitializeForConnectedChannel(ctx, businessID, connectionID, "socialapi", "whatsapp", now); err != nil {
+		t.Fatalf("initialize outbound media capability on connect: %v", err)
+	}
 	if err := capabilityRepository.MarkOutboundMediaVerified(ctx, businessID, connectionID, now, "provider_send_accepted_with_media"); err != nil {
 		t.Fatalf("record verified outbound media capability: %v", err)
+	}
+	// Disconnecting changes only the connection lifecycle. Capability evidence
+	// remains attached to the same connection and must survive reactivation.
+	if _, err := adapter.Pool().Exec(ctx, `UPDATE channel_connections SET status = 'disconnected' WHERE business_id = $1::uuid AND id = $2::uuid`, businessID, connectionID); err != nil {
+		t.Fatalf("disconnect channel for capability persistence check: %v", err)
+	}
+	var persistedWhileDisconnected int
+	if err := adapter.Pool().QueryRow(ctx, `SELECT count(*) FROM channel_connection_capabilities WHERE connection_id = $1::uuid AND capability = 'media_outbound'`, connectionID).Scan(&persistedWhileDisconnected); err != nil || persistedWhileDisconnected != 1 {
+		t.Fatalf("capability row should survive disconnect: count=%d err=%v", persistedWhileDisconnected, err)
+	}
+	if _, err := adapter.Pool().Exec(ctx, `UPDATE channel_connections SET status = 'active' WHERE business_id = $1::uuid AND id = $2::uuid`, businessID, connectionID); err != nil {
+		t.Fatalf("reactivate channel for capability persistence check: %v", err)
+	}
+	if err := capabilityRepository.InitializeForConnectedChannel(ctx, businessID, connectionID, "socialapi", "whatsapp", now.Add(time.Minute)); err != nil {
+		t.Fatalf("initialize outbound media capability after reconnect: %v", err)
+	}
+	var capabilityEnabled bool
+	var capabilityEvidence string
+	if err := adapter.Pool().QueryRow(ctx, `SELECT enabled, evidence_source FROM channel_connection_capabilities WHERE connection_id = $1::uuid AND capability = 'media_outbound'`, connectionID).Scan(&capabilityEnabled, &capabilityEvidence); err != nil {
+		t.Fatalf("read capability after reconnect: %v", err)
+	}
+	if !capabilityEnabled || capabilityEvidence != "provider_send_accepted_with_media" {
+		t.Fatalf("reconnect overwrote verified capability evidence: enabled=%v evidence=%q", capabilityEnabled, capabilityEvidence)
 	}
 	if _, err := adapter.Pool().Exec(ctx, `
 		INSERT INTO customers (id, business_id, profile, contact_points, status, created_at, updated_at)
