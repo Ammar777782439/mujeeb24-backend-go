@@ -164,12 +164,12 @@ func TestOutboxProcessorRecordsMediaCapabilityOnlyAfterProviderAcceptance(t *tes
 	provider := &processorProvider{}
 	recorder := &processorCapabilityRecorder{}
 	processor := OutboxProcessor{
-		Outbox:             outbox,
-		Resolver:           processorResolver{delivery: ports.OutboundDelivery{
+		Outbox: outbox,
+		Resolver: processorResolver{delivery: ports.OutboundDelivery{
 			ConnectionID: "connection-1", ProviderAccountID: "account-1",
 			ProviderConversationID: "conversation-1", Text: "image",
 			Attachments: []ports.OutboundAttachment{{Type: "image", URL: "https://media.example.test/image.jpg"}},
-			Channel: "instagram", IdempotencyKey: "idem-media",
+			Channel:     "instagram", IdempotencyKey: "idem-media",
 		}},
 		Provider:           provider,
 		CapabilityRecorder: recorder,
@@ -227,7 +227,7 @@ func TestOutboxProcessorCapabilityPersistenceFailureDoesNotUndoProviderAcceptanc
 			ConnectionID: "connection-1", ProviderAccountID: "account-1",
 			ProviderConversationID: "conversation-1", Text: "image",
 			Attachments: []ports.OutboundAttachment{{Type: "image", URL: "https://media.example.test/image.jpg"}},
-			Channel: "whatsapp", IdempotencyKey: "idem-media",
+			Channel:     "whatsapp", IdempotencyKey: "idem-media",
 		}},
 		Provider:           &processorProvider{},
 		CapabilityRecorder: recorder,
