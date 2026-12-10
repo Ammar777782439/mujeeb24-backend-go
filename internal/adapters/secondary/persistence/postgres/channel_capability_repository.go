@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"strings"
+	"time"
 
-	"github.com/Ammar777782439/mujeeb24-backend-go/internal/application/ports"
+	"github.com/ammar777782439/mujeeb24-backend-go/internal/application/ports"
 )
 
 type ChannelCapabilityRepository struct {
@@ -51,4 +53,48 @@ func (r *ChannelCapabilityRepository) ListByConnection(ctx context.Context, busi
 	return items, nil
 }
 
+// MarkOutboundMediaVerified is called only after the provider has accepted a
+// message with at least one media attachment. It is tenant-scoped and refuses
+// to write against a missing, inactive, or cross-business connection.
+func (r *ChannelCapabilityRepository) MarkOutboundMediaVerified(ctx context.Context, businessID, connectionID string, checkedAt time.Time, evidenceSource string) error {
+	if r == nil || r.adapter == nil {
+		return ErrPoolClosed
+	}
+	if strings.TrimSpace(businessID) == "" || strings.TrimSpace(connectionID) == "" {
+		return invalidRepositoryInput("channel_capability.mark_outbound_media_verified", "business and connection ids are required")
+	}
+	evidenceSource = strings.TrimSpace(evidenceSource)
+	if evidenceSource == "" {
+		return invalidRepositoryInput("channel_capability.mark_outbound_media_verified", "evidence source is required")
+	}
+	if checkedAt.IsZero() {
+		return invalidRepositoryInput("channel_capability.mark_outbound_media_verified", "checked_at is required")
+	}
+	executor, err := r.adapter.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	var recordedConnectionID string
+	err = executor.QueryRow(ctx, `
+		INSERT INTO channel_connection_capabilities
+			(connection_id, capability, enabled, checked_at, evidence_source)
+		SELECT cc.id, 'media_outbound', TRUE, $3, $4
+		FROM channel_connections AS cc
+		WHERE cc.business_id = $1::uuid
+		  AND cc.id = $2::uuid
+		  AND cc.status = 'active'
+		ON CONFLICT (connection_id, capability)
+		DO UPDATE SET
+			enabled = EXCLUDED.enabled,
+			checked_at = EXCLUDED.checked_at,
+			evidence_source = EXCLUDED.evidence_source
+		RETURNING connection_id::text
+	`, businessID, connectionID, checkedAt.UTC(), evidenceSource).Scan(&recordedConnectionID)
+	if err != nil {
+		return classifyRepositoryGetError("channel_capability.mark_outbound_media_verified", err)
+	}
+	return nil
+}
+
 var _ ports.ChannelCapabilityRepository = (*ChannelCapabilityRepository)(nil)
+var _ ports.VerifiedOutboundMediaCapabilityRecorder = (*ChannelCapabilityRepository)(nil)
