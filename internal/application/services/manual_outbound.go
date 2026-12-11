@@ -210,6 +210,8 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 				AttachmentID: attachment.ID, Type: attachment.Kind, MediaID: attachment.MediaAssetID,
 				Caption: attachment.Caption, Status: attachment.Status,
 				MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes,
+				PreviewPath: "/api/v1/businesses/" + string(businessID) + "/conversations/" + conversationID +
+					"/messages/" + recordedMessage.ID + "/attachments/" + attachment.ID + "/read-url",
 			})
 		}
 		return nil
