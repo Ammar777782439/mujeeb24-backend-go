@@ -25,35 +25,61 @@ func (s AutoReplyService) selectReplyMedia(
 		if strings.TrimSpace(selected.ItemID) == "" {
 			continue
 		}
-		gallery, err := s.CatalogMedia.ListGallery(ctx, businessID, selected.ItemID, selected.VariantID)
-		if err != nil {
-			log.Printf("[CatalogMedia] stage=gallery_failed business=%s run=%s fallback=text", businessID, runID)
-			return nil, "", ports.CustomerSalesUsageTelemetry{}
+		// Catalog-item images (variant_id IS NULL) are the product's
+		// general/main gallery. They remain eligible even when the item has
+		// variants. Add only the explicitly selected variant gallery as well;
+		// never expose images belonging to another variant.
+		galleryScopes := []struct {
+			name      string
+			variantID *string
+		}{
+			{name: "catalog_item", variantID: nil},
 		}
-		for _, link := range gallery {
+		if selected.VariantID != nil && strings.TrimSpace(*selected.VariantID) != "" {
+			galleryScopes = append(galleryScopes, struct {
+				name      string
+				variantID *string
+			}{name: "selected_variant", variantID: selected.VariantID})
+		}
+		for _, scope := range galleryScopes {
 			if len(options) >= 12 {
 				break
 			}
-			if link.CatalogItemID != selected.ItemID ||
-				!mediaVariantMatches(link.VariantID, selected.VariantID) ||
-				link.Status != "active" || link.ApprovedAt == nil {
+			gallery, err := s.CatalogMedia.ListGallery(ctx, businessID, selected.ItemID, scope.variantID)
+			if err != nil {
+				// A broken variant gallery must not suppress a usable item-level
+				// image (and vice versa); continue with the other exact scope.
+				log.Printf("[CatalogMedia] stage=gallery_failed business=%s run=%s item=%s scope=%s cause=%v", businessID, runID, selected.ItemID, scope.name, err)
 				continue
 			}
-			// FindApprovedMediaLink validates catalog/product/variant and asset
-			// lifecycle; GetAsset also guards against deleted underlying storage.
-			current, err := s.CatalogMedia.FindApprovedMediaLink(ctx, businessID, link.ID)
-			if err != nil || current == nil || current.MediaID != link.MediaID {
-				continue
+			for _, link := range gallery {
+				if len(options) >= 12 {
+					break
+				}
+				if link.BusinessID != businessID || link.CatalogItemID != selected.ItemID ||
+					!mediaVariantMatches(link.VariantID, scope.variantID) ||
+					link.Status != "active" || link.ApprovedAt == nil {
+					continue
+				}
+				// Recheck the exact tenant/item/variant association and the asset
+				// lifecycle before offering the link to the media selector.
+				current, err := s.CatalogMedia.FindApprovedMediaLink(ctx, businessID, link.ID)
+				if err != nil || current == nil || current.ID != link.ID ||
+					current.BusinessID != businessID || current.CatalogItemID != selected.ItemID ||
+					!mediaVariantMatches(current.VariantID, scope.variantID) ||
+					current.MediaID != link.MediaID {
+					continue
+				}
+				if _, duplicate := links[link.ID]; duplicate {
+					continue
+				}
+				options = append(options, ports.CustomerMediaOption{
+					MediaLinkID: link.ID, ItemID: link.CatalogItemID,
+					VariantID: link.VariantID, AltText: link.AltText,
+					IsPrimary: link.IsPrimary, SortOrder: link.SortOrder,
+				})
+				links[link.ID] = link
 			}
-			if _, duplicate := links[link.ID]; duplicate {
-				continue
-			}
-			options = append(options, ports.CustomerMediaOption{
-				MediaLinkID: link.ID, ItemID: link.CatalogItemID,
-				VariantID: link.VariantID, AltText: link.AltText,
-				IsPrimary: link.IsPrimary, SortOrder: link.SortOrder,
-			})
-			links[link.ID] = link
 		}
 	}
 	if len(options) == 0 {
