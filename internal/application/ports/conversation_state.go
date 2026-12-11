@@ -24,7 +24,7 @@ type ConversationStateRecord struct {
 	ConversationID string
 	Focus          *ConversationReference  `json:"-"`
 	Previous       []ConversationReference `json:"previous,omitempty"`
-	Comparison     *ConversationComparison  `json:"-"`
+	Comparison     *ConversationComparison `json:"-"`
 	Preferences    []StatePreference
 	Constraints    []StateConstraint
 	Pending        []StatePending
