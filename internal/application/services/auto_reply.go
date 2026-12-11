@@ -858,10 +858,9 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 			businessID, conversationID, run.ID, decisionID, result.Enqueued, result.OutboundMessageID)
 	}
 
-	// Persist deterministic conversation focus from the validated proposal.
-	// This is especially important after full-catalog evaluation, where the
-	// provider interaction chain is intentionally reset. State is derived only
-	// from validated selected[] IDs; no text inference or semantic rematching.
+	// Persist bounded historical conversation references from the validated
+	// proposal and retire legacy focus/comparison selectors. References are
+	// context only; they never constrain current-turn catalog retrieval.
 	if s.StateRepository != nil {
 		if stateErr := s.persistValidatedProposalState(ctx, loadedState, businessID, conversationID, proposal, builtContext); stateErr != nil {
 			log.Printf("[AutoReply] CONVERSATION_STATE_PERSIST_FAILED business=%s conversation=%s err=%v", businessID, conversationID, stateErr)
