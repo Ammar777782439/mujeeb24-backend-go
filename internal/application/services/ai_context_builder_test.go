@@ -239,3 +239,82 @@ func TestAutoReplyContextBuilderAddsKnowledgeAndMerchantPolicyEvidence(t *testin
 		t.Fatalf("knowledge state was not grounded: %#v", contextValue)
 	}
 }
+
+
+type contextCatalogAIRepository struct {
+	manifest ports.CatalogAIManifest
+	page     ports.CatalogAIProjectionPage
+	err      error
+}
+
+func (r contextCatalogAIRepository) GetManifest(context.Context, string) (ports.CatalogAIManifest, error) {
+	return r.manifest, r.err
+}
+func (r contextCatalogAIRepository) GetRevision(context.Context, string) (string, error) {
+	return "revision-1", r.err
+}
+func (r contextCatalogAIRepository) ListProjectionPage(context.Context, ports.CatalogAIProjectionRequest) (ports.CatalogAIProjectionPage, error) {
+	return r.page, r.err
+}
+
+func TestAutoReplyContextBuilderDoesNotUseConversationFocusAsCatalogRetrievalLock(t *testing.T) {
+	builder := NewAutoReplyContextBuilder(
+		contextBusinessRepository{record: ports.BusinessRecord{ID: "business-1"}},
+		contextConversationRepository{record: ports.ConversationRecord{ID: "conversation-1", BusinessID: "business-1", CustomerID: "customer-1"}},
+		contextCustomerRepository{record: ports.CustomerRecord{ID: "customer-1", BusinessID: "business-1"}},
+		contextCatalogRepository{},
+		contextMessageRepository{},
+	)
+	builder.CatalogAI = contextCatalogAIRepository{
+		manifest: ports.CatalogAIManifest{TotalActiveItems: 1},
+		page: ports.CatalogAIProjectionPage{Items: []ports.CatalogAIProjectionBundle{{
+			Item: ports.CatalogItemRecord{
+				ID: "item-current-message", BusinessID: "business-1", CatalogID: "catalog-1",
+				Name: "الباقة المطلوبة حاليًا", Status: "active", Attributes: []byte(`{}`),
+			},
+		}}},
+	}
+	state := &ports.ConversationStateRecord{
+		Focus: &ports.ConversationFocus{Type: "item", ID: "item-from-previous-topic"},
+	}
+	built, err := builder.Build(context.Background(), ports.CustomerSalesContextInput{
+		BusinessID: "business-1", ConversationID: "conversation-1",
+		SourceMessageReference: "current-message", Text: "أريد تفاصيل الباقة الأخرى",
+		ConversationState: state,
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(built.CatalogEvidence) != 1 || built.CatalogEvidence[0].Reference != "item-current-message" {
+		t.Fatalf("previous focus incorrectly restricted current catalog evidence: %#v", built.CatalogEvidence)
+	}
+}
+
+func TestAutoReplyContextBuilderNeverTreatsTruncatedCatalogPageAsCompleteEvidence(t *testing.T) {
+	builder := NewAutoReplyContextBuilder(
+		contextBusinessRepository{record: ports.BusinessRecord{ID: "business-1"}},
+		contextConversationRepository{record: ports.ConversationRecord{ID: "conversation-1", BusinessID: "business-1", CustomerID: "customer-1"}},
+		contextCustomerRepository{record: ports.CustomerRecord{ID: "customer-1", BusinessID: "business-1"}},
+		contextCatalogRepository{},
+		contextMessageRepository{},
+	)
+	builder.CatalogAI = contextCatalogAIRepository{
+		manifest: ports.CatalogAIManifest{TotalActiveItems: 101},
+		page: ports.CatalogAIProjectionPage{
+			Items: []ports.CatalogAIProjectionBundle{{
+				Item: ports.CatalogItemRecord{ID: "prefix-item", BusinessID: "business-1", CatalogID: "catalog-1", Name: "Prefix", Status: "active", Attributes: []byte(`{}`)},
+			}},
+			HasMore: true,
+			NextCursor: "next-page",
+		},
+	}
+	built, err := builder.Build(context.Background(), ports.CustomerSalesContextInput{
+		BusinessID: "business-1", ConversationID: "conversation-1", Text: "ما المنتجات المتوفرة؟",
+	})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if len(built.CatalogEvidence) != 0 {
+		t.Fatalf("truncated catalog prefix was exposed as complete evidence: %#v", built.CatalogEvidence)
+	}
+}
