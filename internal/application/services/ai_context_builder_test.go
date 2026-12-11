@@ -240,7 +240,6 @@ func TestAutoReplyContextBuilderAddsKnowledgeAndMerchantPolicyEvidence(t *testin
 	}
 }
 
-
 type contextCatalogAIRepository struct {
 	manifest ports.CatalogAIManifest
 	page     ports.CatalogAIProjectionPage
@@ -304,7 +303,7 @@ func TestAutoReplyContextBuilderNeverTreatsTruncatedCatalogPageAsCompleteEvidenc
 			Items: []ports.CatalogAIProjectionBundle{{
 				Item: ports.CatalogItemRecord{ID: "prefix-item", BusinessID: "business-1", CatalogID: "catalog-1", Name: "Prefix", Status: "active", Attributes: []byte(`{}`)},
 			}},
-			HasMore: true,
+			HasMore:    true,
 			NextCursor: "next-page",
 		},
 	}
