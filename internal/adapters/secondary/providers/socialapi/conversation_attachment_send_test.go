@@ -62,17 +62,55 @@ func TestSendMessageSupportsMessengerGenericAttachments(t *testing.T) {
 	}
 }
 
-func TestSendMessageKeepsInstagramAndWhatsAppImageOnly(t *testing.T) {
-	for _, channelName := range []string{"instagram", "whatsapp"} {
-		t.Run(channelName, func(t *testing.T) {
-			client := NewClient(Config{APIKey: "test-key"})
+func TestSendMessageKeepsInstagramImageOnly(t *testing.T) {
+	client := NewClient(Config{APIKey: "test-key"})
+	_, err := client.SendMessage(context.Background(), ports.SendMessageCommand{
+		ProviderAccountID: "account-1", ProviderConversationID: "conversation-1",
+		Channel: "instagram", IdempotencyKey: "unsupported-instagram",
+		Attachments: []ports.OutboundAttachment{{Type: "document", URL: "https://cdn.example.test/invoice.pdf"}},
+	})
+	if err == nil {
+		t.Fatal("expected Instagram non-image attachment to be rejected")
+	}
+}
+
+func TestSendMessageSupportsWhatsAppGenericAttachments(t *testing.T) {
+	cases := []struct {
+		name string
+		kind string
+		url  string
+	}{
+		{name: "video", kind: "video", url: "https://cdn.example.test/clip.mp4"},
+		{name: "audio", kind: "audio", url: "https://cdn.example.test/voice.mp3"},
+		{name: "document", kind: "document", url: "https://cdn.example.test/invoice.pdf"},
+		{name: "generic file", kind: "file", url: "https://cdn.example.test/archive.zip"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request struct {
+					AccountID string `json:"account_id"`
+					AttachmentURL string `json:"attachment_url"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Errorf("decode request: %v", err)
+					return
+				}
+				if request.AccountID != "account-1" || request.AttachmentURL != tc.url {
+					t.Errorf("unexpected provider request: %#v", request)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"success":true,"message_ids":["provider-message-1"]}`)
+			}))
+			defer server.Close()
+			client := NewClient(Config{BaseURL: server.URL, APIKey: "test-key", HTTPClient: server.Client()})
 			_, err := client.SendMessage(context.Background(), ports.SendMessageCommand{
 				ProviderAccountID: "account-1", ProviderConversationID: "conversation-1",
-				Channel: channelName, IdempotencyKey: "unsupported-" + channelName,
-				Attachments: []ports.OutboundAttachment{{Type: "document", URL: "https://cdn.example.test/invoice.pdf"}},
+				Channel: "whatsapp", IdempotencyKey: "whatsapp-" + tc.name,
+				Attachments: []ports.OutboundAttachment{{Type: tc.kind, URL: tc.url}},
 			})
-			if err == nil {
-				t.Fatal("expected non-image attachment to be rejected")
+			if err != nil {
+				t.Fatalf("SendMessage returned error: %v", err)
 			}
 		})
 	}
