@@ -139,6 +139,7 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 		if len(validatedAssets) > 0 {
 			if text == "" {
 				contentType = validatedAssets[0].Kind
+				if contentType == "document" || contentType == "file" { contentType = "file" }
 			} else {
 				contentType = "mixed"
 			}
