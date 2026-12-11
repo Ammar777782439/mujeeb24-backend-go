@@ -12,22 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
-// ConversationImageUploadService owns the merchant upload flow for private
+// ConversationAttachmentUploadService owns the merchant upload flow for private
 // conversation media. Catalog assets deliberately use a separate repository.
-type ConversationImageUploadService struct {
+type ConversationAttachmentUploadService struct {
 	Assets          ports.ConversationMediaIngestionRepository
 	Objects         ports.MediaObjectStorage
 	StorageProvider string
 	NewID           func() string
 }
 
-func (s ConversationImageUploadService) UploadBase64(ctx context.Context, businessID, encoded string, createdBy *string) (ports.MediaAsset, error) {
+func (s ConversationAttachmentUploadService) UploadBase64(ctx context.Context, businessID, encoded string, createdBy *string) (ports.MediaAsset, error) {
 	return s.UploadAttachmentBase64(ctx, businessID, encoded, "", "", createdBy)
 }
 
 // UploadAttachmentBase64 stores one verified private conversation attachment.
 // The old UploadBase64 entry point remains for existing image clients.
-func (s ConversationImageUploadService) UploadAttachmentBase64(ctx context.Context, businessID, encoded, declaredKind, fileName string, createdBy *string) (ports.MediaAsset, error) {
+func (s ConversationAttachmentUploadService) UploadAttachmentBase64(ctx context.Context, businessID, encoded, declaredKind, fileName string, createdBy *string) (ports.MediaAsset, error) {
 	if s.Assets == nil || s.Objects == nil {
 		return ports.MediaAsset{}, appErrors.NotImplemented()
 	}
