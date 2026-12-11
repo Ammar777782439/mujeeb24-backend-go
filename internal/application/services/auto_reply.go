@@ -1152,7 +1152,7 @@ func (s *AutoReplyService) persistValidatedProposalState(
 	proposal ports.CapabilityDecision,
 	context *ports.CustomerSalesContext,
 ) error {
-	if s.StateRepository == nil || len(proposal.Selected) == 0 {
+	if s.StateRepository == nil {
 		return nil
 	}
 
@@ -1164,6 +1164,29 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		next = *current
 		next.BusinessID = businessID
 		next.ConversationID = conversationID
+	}
+
+	hadLegacySelector := current != nil && (current.Focus != nil || current.Comparison != nil)
+	if len(proposal.Selected) == 0 && !hadLegacySelector {
+		return nil
+	}
+
+	appendHistoricalReference := func(reference ports.ConversationReference) {
+		if strings.TrimSpace(reference.ID) == "" {
+			return
+		}
+		for _, previous := range next.Previous {
+			if previous.Type == reference.Type && previous.ID == reference.ID {
+				return
+			}
+		}
+		next.Previous = append(next.Previous, reference)
+	}
+
+	// Migrate a legacy focused entity into history before clearing the old
+	// selector. It remains context only and cannot narrow future retrieval.
+	if current != nil && current.Focus != nil {
+		appendHistoricalReference(*current.Focus)
 	}
 
 	itemName := func(itemID string) *string {
@@ -1179,9 +1202,9 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		return nil
 	}
 
-	// Store selected entities as bounded historical references. A prior
-	// selection is useful for resolving follow-ups, but never becomes a
-	// persistent current focus that narrows later catalog retrieval.
+	// Store validated selections as bounded historical references. They are
+	// conversational context only; the current request and catalog evidence
+	// determine what the model should answer on the next turn.
 	for _, ref := range proposal.Selected {
 		itemID := strings.TrimSpace(ref.ItemID)
 		if itemID == "" {
@@ -1204,23 +1227,14 @@ func (s *AutoReplyService) persistValidatedProposalState(
 			reference.ID = offerID
 			reference.ItemID = &itemID
 		}
-
-		duplicate := false
-		for _, previous := range next.Previous {
-			if previous.Type == reference.Type && previous.ID == reference.ID {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
-			next.Previous = append(next.Previous, reference)
-		}
+		appendHistoricalReference(reference)
 	}
 	if len(next.Previous) > 8 {
 		next.Previous = append([]ports.ConversationReference(nil), next.Previous[len(next.Previous)-8:]...)
 	}
-	// Clear legacy selectors on every new validated selection. They remain
-	// readable for rolling compatibility, but are no longer written.
+
+	// Retire legacy selectors on every completed turn, even when the model
+	// selected no catalog entity. Preserve the original message history.
 	next.Focus = nil
 	next.Comparison = nil
 
