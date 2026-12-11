@@ -47,8 +47,18 @@ Apply migration 000080 **before** starting the new binary, because state readers
 
 A validated catalog selection is retained only as a bounded historical reference in `conversation_state.previous`. New selections do not set `conversation_state.focus` and do not create a persistent comparison selector.
 
-The context builder does not use legacy `focus` or `comparison` fields to decide which catalog records are visible. Every turn is interpreted using the current customer message, bounded recent messages, and the committed conversation summary. The current request determines what evidence is needed; previous references help resolve anaphora and follow-ups but cannot force the next turn to remain on the same entity.
+The context builder does not use legacy `focus` or `comparison` fields to decide which catalog records are visible. Every turn is interpreted using the complete current customer message, bounded recent messages in chronological order, and the committed conversation summary. The current message is the request for this turn. Summary and prior messages explain references and omitted wording; they do not override an explicit new product/topic or force the next turn to remain on a previous entity.
+
+The Customer Sales and standalone Final Evaluation prompts explicitly prohibit fixed lexical mappings from an isolated word, pronoun, affirmation, or ordinal phrase to a previously discussed entity. The model must interpret the whole utterance and conversation. It handles a topic change or a message combining a follow-up and a new request; if multiple materially different interpretations remain, it asks one concise clarification rather than guessing.
 
 Mujeeb remains the authority for tenant scope, evidence retrieval, reference validation, and execution. The model may identify which prior reference a follow-up concerns, but it cannot supply or broaden a business ID.
 
 For backward compatibility, existing JSON columns and legacy fields remain readable during rollout. Every completed turn clears legacy focus/comparison values; any prior focus is first migrated into the bounded previous-reference history. Validated selections append deduplicated historical references. This is a behavioral retirement of focus, not a destructive reset of conversation history.
+
+
+### Prompt versions for contextual reference behavior
+
+- Customer Sales: `customer-sales-v16-contextual-reference`.
+- Final Evaluation: `final-evaluation-v6-contextual-reference`.
+
+Both prompt stages use the same current-message precedence and historical-reference rules. Batch Evaluation and Candidate Reduction are unchanged. No lexical intent rules or Go-side product matching are added.
