@@ -1,31 +1,21 @@
 package services
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
-	"net/http"
 	"time"
 
 	"github.com/Ammar777782439/mujeeb24-backend-go/internal/application/ports"
 )
 
 const (
-	maxConversationImageBytes        = 10 * 1024 * 1024
-	maxConversationImagePixels       = 16_000_000
-	maxConversationImageEdge         = 12_000
 	maxConversationIngestionAttempts = 8
 )
 
 // ConversationMediaIngestionProcessor downloads and verifies inbound WhatsApp
-// images, stores them privately, then commits metadata in short local SQL
-// operations. It deliberately does not process other channels or media kinds:
-// those remain queued until their source and verifier contracts are implemented.
+// attachments of every supported media kind, stores them privately, then
+// commits verified metadata in short local SQL operations.
 type ConversationMediaIngestionProcessor struct {
 	Attachments ports.MessageAttachmentRepository
 	Assets      ports.ConversationMediaIngestionRepository
@@ -53,9 +43,8 @@ func (p *ConversationMediaIngestionProcessor) configured() error {
 	return nil
 }
 
-// Process claims only work supported by the current first ingestion slice:
-// WhatsApp image attachments. Other channels and kinds remain pending rather
-// than being incorrectly downloaded, mislabelled, or marked failed.
+// Process claims WhatsApp attachments. Other channels remain pending until
+// their provider-specific retrieval and delivery contracts are implemented.
 func (p *ConversationMediaIngestionProcessor) Process(ctx context.Context, limit int) (int, error) {
 	if err := p.configured(); err != nil {
 		return 0, err
@@ -81,7 +70,7 @@ func (p *ConversationMediaIngestionProcessor) Process(ctx context.Context, limit
 }
 
 func (p *ConversationMediaIngestionProcessor) processOne(ctx context.Context, item ports.ClaimedMessageAttachmentIngestion) error {
-	if item.Channel != "whatsapp" || item.Kind != "image" {
+	if item.Channel != "whatsapp" || !validConversationAttachmentKind(item.Kind) {
 		return fmt.Errorf("claimed conversation media is outside the supported ingestion slice")
 	}
 	asset, err := p.Assets.GetAsset(ctx, item.BusinessID, item.MediaAssetID)
@@ -109,22 +98,22 @@ func (p *ConversationMediaIngestionProcessor) processOne(ctx context.Context, it
 	if source.ProviderMediaID == "" || source.URL != "" || source.Kind != item.Kind {
 		return p.reject(ctx, item, asset.ID)
 	}
-	body, _, err := p.Downloader.DownloadInboundMedia(ctx, source.ProviderMediaID, maxConversationImageBytes)
+	body, _, err := p.Downloader.DownloadInboundMedia(ctx, source.ProviderMediaID, maxConversationMediaBytes)
 	if err != nil {
 		return p.handleProviderFailure(ctx, item, asset.ID, err)
 	}
-	verified, mime, err := verifyConversationImage(body)
-	if err != nil {
+	verified, detectedKind, err := verifyConversationMedia(body, item.Kind, "")
+	if err != nil || detectedKind != item.Kind {
 		return p.reject(ctx, item, asset.ID)
 	}
 	writer := p.Objects.(ports.MediaObjectProviderWriter)
-	if err := writer.PutToProvider(ctx, asset.StorageProvider, asset.StorageKey, mime, body); err != nil {
+	if err := writer.PutToProvider(ctx, asset.StorageProvider, asset.StorageKey, verified.MimeType, body); err != nil {
 		if item.AttemptCount >= maxConversationIngestionAttempts {
 			return p.reject(ctx, item, asset.ID)
 		}
 		return p.scheduleRetry(ctx, item, "storage_write_failed", 0)
 	}
-	if _, err := p.Assets.MarkImageReady(ctx, item.BusinessID, asset.ID, verified); err != nil {
+	if _, err := p.Assets.MarkMediaReady(ctx, item.BusinessID, asset.ID, verified); err != nil {
 		// The deterministic object key makes a retry idempotent. Keep the
 		// placeholder and let the lease expire rather than deleting bytes that
 		// may already be referenced by a concurrent recovery attempt.
@@ -179,26 +168,3 @@ func (p *ConversationMediaIngestionProcessor) reject(ctx context.Context, item p
 	return err
 }
 
-func verifyConversationImage(data []byte) (ports.VerifiedImage, string, error) {
-	if len(data) == 0 || len(data) > maxConversationImageBytes {
-		return ports.VerifiedImage{}, "", errors.New("conversation image is empty or exceeds the size limit")
-	}
-	mime := http.DetectContentType(data)
-	if mime != "image/jpeg" && mime != "image/png" {
-		return ports.VerifiedImage{}, "", errors.New("conversation attachment is not a supported image")
-	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width < 1 || config.Height < 1 ||
-		config.Width > maxConversationImageEdge || config.Height > maxConversationImageEdge ||
-		int64(config.Width)*int64(config.Height) > maxConversationImagePixels {
-		return ports.VerifiedImage{}, "", errors.New("conversation image dimensions are invalid")
-	}
-	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
-		return ports.VerifiedImage{}, "", errors.New("conversation image body is corrupt")
-	}
-	digest := sha256.Sum256(data)
-	return ports.VerifiedImage{
-		MimeType: mime, SizeBytes: int64(len(data)), SHA256: digest[:],
-		Width: config.Width, Height: config.Height,
-	}, mime, nil
-}
