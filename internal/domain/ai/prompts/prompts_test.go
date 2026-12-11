@@ -25,7 +25,8 @@ func TestCustomerSalesPromptsTreatCurrentMessageAsAuthoritativeRequest(t *testin
 				}
 			}
 		})
-		}
+	}
+
 	if CustomerSalesSystemPromptVersion != "customer-sales-v16-contextual-reference" {
 		t.Fatalf("unexpected Customer Sales prompt version: %s", CustomerSalesSystemPromptVersion)
 	}
