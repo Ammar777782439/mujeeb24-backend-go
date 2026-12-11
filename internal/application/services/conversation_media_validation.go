@@ -115,7 +115,7 @@ func detectConversationMediaMIME(data []byte, fileName string) string {
 			return "application/zip"
 		}
 	}
-	if len(data) >= 7 && bytes.Equal(data[:7], []byte("Rar!\\x1a\\x07")) {
+	if len(data) >= 6 && bytes.HasPrefix(data, []byte("Rar!\\x1a\\x07")) {
 		return "application/x-rar-compressed"
 	}
 	if len(data) >= 6 && bytes.Equal(data[:6], []byte{0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c}) {
