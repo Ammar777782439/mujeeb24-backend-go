@@ -11,6 +11,7 @@ func TestCustomerSalesPromptsTreatCurrentMessageAsAuthoritativeRequest(t *testin
 		prompt string
 	}{
 		{name: "customer_sales", prompt: CustomerSalesSystemPrompt},
+		{name: "batch_evaluation", prompt: BatchEvaluationSystemPrompt},
 		{name: "final_evaluation", prompt: FinalEvaluationSystemPrompt},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -29,6 +30,9 @@ func TestCustomerSalesPromptsTreatCurrentMessageAsAuthoritativeRequest(t *testin
 
 	if CustomerSalesSystemPromptVersion != "customer-sales-v16-contextual-reference" {
 		t.Fatalf("unexpected Customer Sales prompt version: %s", CustomerSalesSystemPromptVersion)
+	}
+	if BatchEvaluationSystemPromptVersion != "batch-evaluation-v3-contextual-reference" {
+		t.Fatalf("unexpected Batch Evaluation prompt version: %s", BatchEvaluationSystemPromptVersion)
 	}
 	if FinalEvaluationSystemPromptVersion != "final-evaluation-v6-contextual-reference" {
 		t.Fatalf("unexpected Final Evaluation prompt version: %s", FinalEvaluationSystemPromptVersion)
