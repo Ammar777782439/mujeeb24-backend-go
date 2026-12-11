@@ -199,7 +199,7 @@ func TestConversationAttachmentUploadRejectsInvalidPayloadBeforeCreatingAsset(t 
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
 
-	_, err := service.UploadBase64(context.Background(), uploadTestBusinessID, base64.StdEncoding.EncodeToString([]byte("not an image")), nil)
+	_, err := service.UploadBase64(context.Background(), uploadTestBusinessID, base64.StdEncoding.EncodeToString([]byte{0x00, 0x01, 0x02, 0x03}), nil)
 	var appErr *appErrors.Error
 	if !errors.As(err, &appErr) || appErr.Code != appErrors.CodeValidation {
 		t.Fatalf("expected validation error, got %v", err)
