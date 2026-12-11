@@ -154,6 +154,28 @@ func TestConversationImageUploadPersistsVerifiedConversationAssetToSelectedProvi
 	}
 }
 
+func TestConversationAttachmentUploadAcceptsVerifiedPDFAndMP4(t *testing.T) {
+	for _, tc := range []struct { name, kind, fileName, mime string; body []byte }{
+		{name: "pdf document", kind: "document", fileName: "invoice.pdf", mime: "application/pdf", body: []byte("%PDF-1.7\\nverified-pdf-content")},
+		{name: "mp4 video", kind: "video", fileName: "clip.mp4", mime: "video/mp4", body: []byte{0,0,0,24,'f','t','y','p','i','s','o','m',0,0,0,0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assets := &conversationUploadAssetsFake{}
+			objects := &conversationUploadObjectsFake{}
+			service := uploadTestService(assets, objects)
+			asset, err := service.UploadAttachmentBase64(context.Background(), uploadTestBusinessID,
+				base64.StdEncoding.EncodeToString(tc.body), tc.kind, tc.fileName, nil)
+			if err != nil { t.Fatalf("UploadAttachmentBase64: %v", err) }
+			if asset.Kind != tc.kind || asset.MimeType != tc.mime || asset.Status != "ready" {
+				t.Fatalf("unexpected verified asset: %#v", asset)
+			}
+			if objects.putMime != tc.mime || !bytes.Equal(objects.body, tc.body) {
+				t.Fatalf("private object metadata mismatch: %#v", objects)
+			}
+		})
+	}
+}
+
 func TestConversationImageUploadRejectsInvalidPayloadBeforeCreatingAsset(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
@@ -173,7 +195,7 @@ func TestConversationImageUploadRejectsOversizedEncodedPayloadBeforeDecode(t *te
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
-	encoded := strings.Repeat("A", base64.StdEncoding.EncodedLen(maxConversationImageBytes)+4)
+	encoded := strings.Repeat("A", base64.StdEncoding.EncodedLen(maxConversationMediaBytes)+4)
 
 	_, err := service.UploadBase64(context.Background(), uploadTestBusinessID, encoded, nil)
 	var appErr *appErrors.Error
