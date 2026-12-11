@@ -8,7 +8,6 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	_ "golang.org/x/image/webp"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -82,12 +81,6 @@ func detectConversationMediaMIME(data []byte, fileName string) string {
 		default: return "application/zip"
 		}
 	}
-	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
-		return "image/webp"
-	}
-	if len(data) >= 6 && (string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a") {
-		return "image/gif"
-	}
 	detected := http.DetectContentType(data)
 	if detected == "text/plain; charset=utf-8" || detected == "text/plain; charset=us-ascii" {
 		return "text/plain"
@@ -101,7 +94,7 @@ func detectConversationMediaMIME(data []byte, fileName string) string {
 func conversationMediaKindForMIME(mimeType string) string {
 	switch {
 	case strings.HasPrefix(mimeType, "image/"):
-		if mimeType == "image/jpeg" || mimeType == "image/png" || mimeType == "image/webp" || mimeType == "image/gif" { return "image" }
+		if mimeType == "image/jpeg" || mimeType == "image/png" { return "image" }
 	case strings.HasPrefix(mimeType, "video/"):
 		return "video"
 	case strings.HasPrefix(mimeType, "audio/"):
@@ -122,8 +115,6 @@ func conversationMediaExtension(mimeType string) string {
 	switch mimeType {
 	case "image/jpeg": return ".jpg"
 	case "image/png": return ".png"
-	case "image/webp": return ".webp"
-	case "image/gif": return ".gif"
 	case "video/mp4": return ".mp4"
 	case "video/quicktime": return ".mov"
 	case "video/webm": return ".webm"
