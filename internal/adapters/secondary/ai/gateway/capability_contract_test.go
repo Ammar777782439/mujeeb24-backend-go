@@ -104,10 +104,10 @@ func TestToolDescriptionsAreSemanticAuthorityAndSummaryIsNotExecution(t *testing
 	ctx := &ports.CustomerSalesContext{
 		Conversation: ports.CustomerSalesContextConversation{State: "waiting_customer", Ownership: "ai"},
 		ConversationState: &ports.ConversationStateRecord{
-			Focus: &ports.ConversationFocus{Type: "item", ID: "legacy-focus"},
-			Previous: []ports.ConversationFocus{{Type: "item", ID: "historical-item"}},
+			Focus:      &ports.ConversationFocus{Type: "item", ID: "legacy-focus"},
+			Previous:   []ports.ConversationFocus{{Type: "item", ID: "historical-item"}},
 			Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{"a", "b"}},
-			Summary: "تم تحويل المحادثة",
+			Summary:    "تم تحويل المحادثة",
 		},
 		ConversationSummary: "تم تحويل المحادثة",
 	}
