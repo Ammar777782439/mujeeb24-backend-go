@@ -704,6 +704,8 @@ var _ ports.OutboundMessageAttachmentRepository = (*MessageAttachmentRepository)
 
 func conversationKindMatchesMIME(mimeType, kind string) bool {
 	actual := conversationKindForMIME(mimeType)
-	if kind == "file" { return actual != "" }
+	if kind == "file" {
+		return actual != ""
+	}
 	return actual == kind
 }
