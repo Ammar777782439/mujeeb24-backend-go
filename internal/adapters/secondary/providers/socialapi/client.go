@@ -747,6 +747,8 @@ func inboundAttachmentKind(value string) (channel.AttachmentKind, error) {
 		return channel.AttachmentVideo, nil
 	case "audio":
 		return channel.AttachmentAudio, nil
+	case "document":
+		return channel.AttachmentDocument, nil
 	case "file":
 		return channel.AttachmentFile, nil
 	default:
