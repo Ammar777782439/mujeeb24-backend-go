@@ -1187,7 +1187,7 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		if itemID == "" {
 			continue
 		}
-		reference := ports.ConversationFocus{
+		reference := ports.ConversationReference{
 			Type: "item",
 			ID:   itemID,
 			Name: itemName(itemID),
@@ -1217,7 +1217,7 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		}
 	}
 	if len(next.Previous) > 8 {
-		next.Previous = append([]ports.ConversationFocus(nil), next.Previous[len(next.Previous)-8:]...)
+		next.Previous = append([]ports.ConversationReference(nil), next.Previous[len(next.Previous)-8:]...)
 	}
 	// Clear legacy selectors on every new validated selection. They remain
 	// readable for rolling compatibility, but are no longer written.
