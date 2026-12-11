@@ -111,12 +111,12 @@ func (r *ConversationMediaIngestionRepository) MarkMediaReady(ctx context.Contex
 		    width = NULLIF($6, 0), height = NULLIF($7, 0), updated_at = now()
 		WHERE business_id = $1::uuid AND id = $2::uuid
 		  AND purpose = 'conversation_attachment'
-		  AND media_kind IN ('image', 'video', 'audio', 'document', 'file')
+		  AND media_kind = $8
 		  AND status = 'pending_ingestion'
 		RETURNING id::text, business_id::text, purpose, media_kind, storage_provider,
 		          storage_key, mime_type, size_bytes, sha256, COALESCE(width,0), COALESCE(height,0),
 		          status, upload_expires_at, deleted_at, created_at, updated_at
-	`, businessID, mediaAssetID, verified.MimeType, verified.SizeBytes, verified.SHA256, verified.Width, verified.Height).Scan(
+	`, businessID, mediaAssetID, verified.MimeType, verified.SizeBytes, verified.SHA256, verified.Width, verified.Height, conversationKindForMIME(verified.MimeType)).Scan(
 		&asset.ID, &asset.BusinessID, &asset.Purpose, &asset.Kind, &asset.StorageProvider,
 		&asset.StorageKey, &asset.MimeType, &asset.SizeBytes, &asset.SHA256,
 		&asset.Width, &asset.Height, &asset.Status, &asset.UploadExpiresAt,
@@ -135,6 +135,27 @@ func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Contex
 		MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256,
 		Width: verified.Width, Height: verified.Height,
 	})
+}
+
+func conversationKindForMIME(mimeType string) string {
+	switch {
+	case strings.HasPrefix(mimeType, "image/"):
+		if mimeType == "image/jpeg" || mimeType == "image/png" { return "image" }
+	case strings.HasPrefix(mimeType, "video/"):
+		return "video"
+	case strings.HasPrefix(mimeType, "audio/"):
+		return "audio"
+	case mimeType == "application/pdf", mimeType == "application/msword",
+		mimeType == "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		mimeType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		mimeType == "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+		mimeType == "text/plain", mimeType == "application/rtf":
+		return "document"
+	case mimeType == "application/zip":
+		return "file"
+	default:
+		return ""
+	}
 }
 
 func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool {
@@ -273,7 +294,7 @@ func (r *MessageAttachmentRepository) CreateReadyOutbound(ctx context.Context, d
 			INSERT INTO message_attachments
 				(id, business_id, communication_message_id, media_asset_id, kind,
 				 caption, sort_order, status, source_provider_media_reference, created_at, updated_at)
-			SELECT $1::uuid, $2::uuid, cm.id, a.id, 'image', '', $5, 'ready', NULL, $6, $6
+			SELECT $1::uuid, $2::uuid, cm.id, a.id, $5, '', $6, 'ready', NULL, $7, $7
 			FROM communication_messages cm
 			JOIN media_assets a ON a.business_id = cm.business_id
 			WHERE cm.business_id = $2::uuid AND cm.id = $3::uuid
