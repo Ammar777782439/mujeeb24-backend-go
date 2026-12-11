@@ -689,3 +689,9 @@ func scanMessageAttachment(row interface{ Scan(...any) error }, operation string
 
 var _ ports.MessageAttachmentRepository = (*MessageAttachmentRepository)(nil)
 var _ ports.OutboundMessageAttachmentRepository = (*MessageAttachmentRepository)(nil)
+
+func conversationKindMatchesMIME(mimeType, kind string) bool {
+	actual := conversationKindForMIME(mimeType)
+	if kind == "file" { return actual != "" }
+	return actual == kind
+}
