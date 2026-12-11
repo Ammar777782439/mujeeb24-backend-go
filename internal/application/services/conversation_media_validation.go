@@ -132,3 +132,14 @@ func conversationMediaExtension(mimeType string) string {
 	default: return ""
 	}
 }
+
+func conversationAttachmentAllowed(channel, kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(channel)) {
+	case "facebook", "whatsapp":
+		return kind == "image" || kind == "video" || kind == "audio" || kind == "document" || kind == "file"
+	case "instagram":
+		return kind == "image"
+	default:
+		return false
+	}
+}
