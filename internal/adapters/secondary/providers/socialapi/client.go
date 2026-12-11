@@ -1053,14 +1053,14 @@ func (c *Client) SendMessage(ctx context.Context, command ports.SendMessageComma
 func socialAPIAttachmentType(channelName, attachmentType string) (string, bool) {
 	kind := strings.ToLower(strings.TrimSpace(attachmentType))
 	switch strings.ToLower(strings.TrimSpace(channelName)) {
-	case "facebook":
+	case "facebook", "whatsapp":
 		switch kind {
 		case "image", "video", "audio":
 			return kind, true
 		case "document", "file":
 			return "file", true
 		}
-	case "instagram", "whatsapp":
+	case "instagram":
 		if kind == "image" {
 			return "image", true
 		}
