@@ -52,6 +52,7 @@ func (s MessageQueryService) ListConversationMessages(ctx context.Context, query
 				view.Attachments = append(view.Attachments, commands.MessageAttachmentView{
 					AttachmentID: attachment.ID, Type: attachment.Kind, MediaID: attachment.MediaAssetID,
 					Caption: attachment.Caption, Status: attachment.Status,
+					MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes,
 				})
 			}
 		}
