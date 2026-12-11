@@ -273,7 +273,7 @@ func TestManualOutboundAcceptsVerifiedPDFFile(t *testing.T) {
 			Channel: "whatsapp", Status: "active",
 		}},
 		MediaAttachmentsEnabled: true,
-		Capabilities: outboundMediaCapabilityFake{records: verifiedOutboundMediaCapability()},
+		Capabilities:            outboundMediaCapabilityFake{records: verifiedOutboundMediaCapability()},
 		MediaAssets: outboundMediaAssetFake{asset: ports.MediaAsset{
 			ID: mediaID, BusinessID: "biz-1", Purpose: "conversation_attachment",
 			Kind: "file", MimeType: "application/pdf", Status: "ready",
@@ -284,7 +284,7 @@ func TestManualOutboundAcceptsVerifiedPDFFile(t *testing.T) {
 	}
 	_, err := service.Handle(context.Background(), commands.CreateOutboundMessageCommand{
 		Meta: commands.CommandMeta{
-			Actor: commands.ActorContext{BusinessID: "biz-1", PrincipalID: "agent-1", Role: "owner", Permissions: []string{"*"}},
+			Actor:          commands.ActorContext{BusinessID: "biz-1", PrincipalID: "agent-1", Role: "owner", Permissions: []string{"*"}},
 			IdempotencyKey: "reply-with-pdf-file-1",
 		},
 		ConversationID: "conv-1", AttachmentMediaIDs: []string{mediaID},
