@@ -1518,6 +1518,7 @@ components:
           minLength: 1
           type: string
         file_name:
+          description: Original filename hint used only to distinguish supported document containers.
           maxLength: 255
           type: string
         kind:
@@ -3846,11 +3847,11 @@ components:
           type: string
         mime_type:
           type: string
+        preview_path:
+          type: string
         size_bytes:
           format: int64
           type: integer
-        preview_path:
-          type: string
         status:
           enum:
             - pending_ingestion
