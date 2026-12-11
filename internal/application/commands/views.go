@@ -74,6 +74,8 @@ type MessageAttachmentView struct {
 	AttachmentID string
 	Type         string
 	MediaID      string
+	MimeType     string
+	SizeBytes    int64
 	Caption      string
 	Status       string
 }
