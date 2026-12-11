@@ -50,7 +50,9 @@ func (f *conversationUploadAssetsFake) GetAsset(context.Context, string, string)
 func (f *conversationUploadAssetsFake) MarkMediaReady(_ context.Context, _, _ string, verified ports.VerifiedConversationMedia) (ports.MediaAsset, error) {
 	f.markedCount++
 	f.verified = ports.VerifiedImage{MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256, Width: verified.Width, Height: verified.Height}
-	if f.markErr != nil { return ports.MediaAsset{}, f.markErr }
+	if f.markErr != nil {
+		return ports.MediaAsset{}, f.markErr
+	}
 	f.asset.Status, f.asset.MimeType, f.asset.SizeBytes = "ready", verified.MimeType, verified.SizeBytes
 	f.asset.SHA256, f.asset.Width, f.asset.Height = verified.SHA256, verified.Width, verified.Height
 	return f.asset, nil
