@@ -288,3 +288,44 @@ This guarantees that an outbound message is **always** committed to `outbox_entr
 *   **Changes**:
     - Add test verifying that an open-ended question (`"استعرض المنتجات المتوفره"`) receives an immediate, grounded `respond_without_action` response with zero batch controller calls.
     - Add test verifying that a simulated provider error successfully enqueues an apologetic handoff message to Outbox. Zero silent drops.
+
+
+--------------------------------------------------------------------------------
+
+## Implementation Amendment — Conversation Continuity and Retrieval Scope
+
+**Status:** Implemented on `fix/catalog-item-and-variant-media-selection`
+
+### Conversation Focus is not a retrieval constraint
+
+The persisted conversation state and recent message history exist to preserve conversational continuity. A previously selected item, offer, variant, or comparison must not pin later turns to that entity or prevent the model from discovering another entity.
+
+The context builder therefore does not use `ConversationState.Focus` or `ConversationState.Comparison` to short-circuit catalog retrieval. It supplies conversation summary and recent messages as context, while catalog evidence is resolved independently under the authenticated business scope.
+
+This is a deliberate distinction:
+
+- **Conversation memory:** what the customer discussed and which references may be relevant to a follow-up.
+- **Current-turn evidence:** the catalog facts exposed for the current request.
+- **Tenant boundary:** always enforced by Mujeeb using the current business ID; never delegated to the model.
+
+The old persisted `focus`, `previous`, and `comparison` fields are retained for backward-compatible state reads during this change. They are no longer authoritative retrieval selectors. This amendment does not delete conversation history, summary checkpoints, preferences, constraints, or pending information.
+
+### Complete direct injection versus token batching
+
+The direct path requests up to 100 active catalog items. It injects them only when the returned projection page is complete (`HasMore == false`). A partial first page is never presented as the complete catalog.
+
+- **Complete catalog within the direct window:** all returned item, variant, offer, and schema evidence is supplied in the initial customer-sales context.
+- **Catalog exceeds the direct window:** no truncated prefix is represented as complete evidence. The manifest remains available and the full-catalog capability can invoke the existing token-budgeted batch controller.
+- **Token budget:** batch boundaries are based on the complete provider request token estimate and configured budget, not a fixed number of products.
+- **Validation:** only evidence actually supplied to the model is eligible for reference validation. Tenant and ownership checks remain mandatory.
+
+The batch controller is therefore retained as the bounded large-catalog path; it is not removed from the application. Its use is avoided for catalogs fully represented in the direct context.
+
+### Regression coverage
+
+The context-builder tests cover both invariants:
+
+1. A previous conversation focus does not prevent current-turn catalog evidence from being loaded.
+2. A truncated catalog page is not exposed as complete evidence.
+
+The implementation must also be validated with the repository's Go test suite and the production provider/token-count path before release. No latency or cost target in this document is considered verified by these unit tests alone.
