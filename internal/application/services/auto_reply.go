@@ -1175,53 +1175,50 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		return nil
 	}
 
-	if len(proposal.Selected) == 1 {
-		ref := proposal.Selected[0]
-		itemID := ref.ItemID
-		focus := &ports.ConversationFocus{
+	// Store selected entities as bounded historical references. A prior
+	// selection is useful for resolving follow-ups, but never becomes a
+	// persistent current focus that narrows later catalog retrieval.
+	for _, ref := range proposal.Selected {
+		itemID := strings.TrimSpace(ref.ItemID)
+		if itemID == "" {
+			continue
+		}
+		reference := ports.ConversationFocus{
 			Type: "item",
 			ID:   itemID,
 			Name: itemName(itemID),
 		}
 		if ref.VariantID != nil && strings.TrimSpace(*ref.VariantID) != "" {
 			variantID := strings.TrimSpace(*ref.VariantID)
-			focus.Type = "variant"
-			focus.ID = variantID
-			focus.ItemID = &itemID
+			reference.Type = "variant"
+			reference.ID = variantID
+			reference.ItemID = &itemID
 		}
 		if ref.OfferID != nil && strings.TrimSpace(*ref.OfferID) != "" {
 			offerID := strings.TrimSpace(*ref.OfferID)
-			focus.Type = "offer"
-			focus.ID = offerID
-			focus.ItemID = &itemID
+			reference.Type = "offer"
+			reference.ID = offerID
+			reference.ItemID = &itemID
 		}
-		if next.Focus != nil && (next.Focus.Type != focus.Type || next.Focus.ID != focus.ID) {
-			next.Previous = append(next.Previous, *next.Focus)
-			if len(next.Previous) > 8 {
-				next.Previous = append([]ports.ConversationFocus(nil), next.Previous[len(next.Previous)-8:]...)
+
+		duplicate := false
+		for _, previous := range next.Previous {
+			if previous.Type == reference.Type && previous.ID == reference.ID {
+				duplicate = true
+				break
 			}
 		}
-		next.Focus = focus
-		next.Comparison = nil
-	} else {
-		ids := make([]string, 0, len(proposal.Selected))
-		seen := make(map[string]struct{}, len(proposal.Selected))
-		for _, ref := range proposal.Selected {
-			id := ref.ItemID
-			if ref.OfferID != nil && strings.TrimSpace(*ref.OfferID) != "" {
-				id = strings.TrimSpace(*ref.OfferID)
-			}
-			if _, ok := seen[id]; ok || strings.TrimSpace(id) == "" {
-				continue
-			}
-			seen[id] = struct{}{}
-			ids = append(ids, id)
-		}
-		if len(ids) >= 2 {
-			next.Comparison = &ports.ConversationComparison{Type: "selected_set", IDs: ids}
-			next.Focus = nil
+		if !duplicate {
+			next.Previous = append(next.Previous, reference)
 		}
 	}
+	if len(next.Previous) > 8 {
+		next.Previous = append([]ports.ConversationFocus(nil), next.Previous[len(next.Previous)-8:]...)
+	}
+	// Clear legacy selectors on every new validated selection. They remain
+	// readable for rolling compatibility, but are no longer written.
+	next.Focus = nil
+	next.Comparison = nil
 
 	_, err := s.StateRepository.UpsertValidated(ctx, next)
 	return err
