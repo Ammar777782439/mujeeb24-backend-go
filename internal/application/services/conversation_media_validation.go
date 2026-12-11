@@ -143,3 +143,12 @@ func conversationAttachmentAllowed(channel, kind string) bool {
 		return false
 	}
 }
+
+func validConversationAttachmentKind(kind string) bool {
+	switch kind {
+	case "image", "video", "audio", "document", "file":
+		return true
+	default:
+		return false
+	}
+}
