@@ -41,3 +41,14 @@ Apply migration 000080 **before** starting the new binary, because state readers
 - The latest live Gemini context-comparison attempt returned Google HTTP 503 before a model decision was received. Earlier real subscription handoff checks succeeded, but do not prove the new memory-strategy comparison.
 - `DEEPSEEK_API_KEY` was not present in GitHub Actions during the last attempt; a real DeepSeek response has **not** been verified. The workflow fails explicitly rather than reporting success for an unexecuted provider.
 - PostgreSQL integration in `quality-gate.yml` uses a disposable PostgreSQL 16 database, not `PLATFORM_DATABASE_URL` or customer data. Production remains unchanged. These checks establish schema/transaction compatibility only after the workflow completes successfully.
+
+
+## Catalog reference continuity — no persistent focus lock
+
+A validated catalog selection is retained only as a bounded historical reference in `conversation_state.previous`. New selections do not set `conversation_state.focus` and do not create a persistent comparison selector.
+
+The context builder does not use legacy `focus` or `comparison` fields to decide which catalog records are visible. Every turn is interpreted using the current customer message, bounded recent messages, and the committed conversation summary. The current request determines what evidence is needed; previous references help resolve anaphora and follow-ups but cannot force the next turn to remain on the same entity.
+
+Mujeeb remains the authority for tenant scope, evidence retrieval, reference validation, and execution. The model may identify which prior reference a follow-up concerns, but it cannot supply or broaden a business ID.
+
+For backward compatibility, existing JSON columns and legacy fields remain readable during rollout. New validated selections clear legacy focus/comparison values and append deduplicated references to the bounded previous-reference history. This is a behavioral retirement of focus, not a destructive reset of conversation history.
