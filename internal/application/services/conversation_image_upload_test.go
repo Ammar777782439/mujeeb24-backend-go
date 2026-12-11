@@ -118,14 +118,14 @@ func uploadTestPNG(t *testing.T) []byte {
 	return output.Bytes()
 }
 
-func uploadTestService(assets *conversationUploadAssetsFake, objects *conversationUploadObjectsFake) ConversationImageUploadService {
-	return ConversationImageUploadService{
+func uploadTestService(assets *conversationUploadAssetsFake, objects *conversationUploadObjectsFake) ConversationAttachmentUploadService {
+	return ConversationAttachmentUploadService{
 		Assets: assets, Objects: objects, StorageProvider: "backblaze",
 		NewID: func() string { return uploadTestAssetID },
 	}
 }
 
-func TestConversationImageUploadPersistsVerifiedConversationAssetToSelectedProvider(t *testing.T) {
+func TestConversationAttachmentUploadPersistsVerifiedConversationAssetToSelectedProvider(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
@@ -176,7 +176,7 @@ func TestConversationAttachmentUploadAcceptsVerifiedPDFAndMP4(t *testing.T) {
 	}
 }
 
-func TestConversationImageUploadRejectsInvalidPayloadBeforeCreatingAsset(t *testing.T) {
+func TestConversationAttachmentUploadRejectsInvalidPayloadBeforeCreatingAsset(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
@@ -191,7 +191,7 @@ func TestConversationImageUploadRejectsInvalidPayloadBeforeCreatingAsset(t *test
 	}
 }
 
-func TestConversationImageUploadRejectsOversizedEncodedPayloadBeforeDecode(t *testing.T) {
+func TestConversationAttachmentUploadRejectsOversizedEncodedPayloadBeforeDecode(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
@@ -207,7 +207,7 @@ func TestConversationImageUploadRejectsOversizedEncodedPayloadBeforeDecode(t *te
 	}
 }
 
-func TestConversationImageUploadMarksAssetRejectedAndCleansPartialObjectOnStorageFailure(t *testing.T) {
+func TestConversationAttachmentUploadMarksAssetRejectedAndCleansPartialObjectOnStorageFailure(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{putErr: errors.New("storage unavailable")}
 	service := uploadTestService(assets, objects)
@@ -223,7 +223,7 @@ func TestConversationImageUploadMarksAssetRejectedAndCleansPartialObjectOnStorag
 	}
 }
 
-func TestConversationImageUploadDoesNotDeleteObjectWhenAssetRejectionDidNotSucceed(t *testing.T) {
+func TestConversationAttachmentUploadDoesNotDeleteObjectWhenAssetRejectionDidNotSucceed(t *testing.T) {
 	assets := &conversationUploadAssetsFake{
 		markErr:      errors.New("mark ready query failed"),
 		rejectStatus: "ready",
