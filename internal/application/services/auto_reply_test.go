@@ -534,14 +534,13 @@ func TestAutoReplyServiceRejectsUnimplementedLeadDraft(t *testing.T) {
 	}
 }
 
-
 func TestPersistValidatedProposalStateStoresReferencesWithoutCurrentFocus(t *testing.T) {
 	states := &stubStateRepository{record: ports.ConversationStateRecord{
-		BusinessID: "business-1",
+		BusinessID:     "business-1",
 		ConversationID: "conversation-1",
-		Focus: &ports.ConversationFocus{Type: "item", ID: "old-item"},
-		Previous: []ports.ConversationFocus{{Type: "item", ID: "older-item"}},
-		Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{"old-item", "older-item"}},
+		Focus:          &ports.ConversationFocus{Type: "item", ID: "old-item"},
+		Previous:       []ports.ConversationFocus{{Type: "item", ID: "older-item"}},
+		Comparison:     &ports.ConversationComparison{Type: "selected_set", IDs: []string{"old-item", "older-item"}},
 	}}
 	service := &AutoReplyService{StateRepository: states}
 	variantID := "variant-current"
@@ -579,13 +578,12 @@ func TestPersistValidatedProposalStateStoresReferencesWithoutCurrentFocus(t *tes
 	}
 }
 
-
 func TestPersistValidatedProposalStateClearsLegacyFocusWithoutNewSelection(t *testing.T) {
 	states := &stubStateRepository{record: ports.ConversationStateRecord{
-		BusinessID: "business-1",
+		BusinessID:     "business-1",
 		ConversationID: "conversation-1",
-		Focus: &ports.ConversationFocus{Type: "item", ID: "legacy-item", Name: stringPtr("منتج سابق")},
-		Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{"legacy-item", "another-item"}},
+		Focus:          &ports.ConversationFocus{Type: "item", ID: "legacy-item", Name: stringPtr("منتج سابق")},
+		Comparison:     &ports.ConversationComparison{Type: "selected_set", IDs: []string{"legacy-item", "another-item"}},
 	}}
 	service := &AutoReplyService{StateRepository: states}
 	if err := service.persistValidatedProposalState(
