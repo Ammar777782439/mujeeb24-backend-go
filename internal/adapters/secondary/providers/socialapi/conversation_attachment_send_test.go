@@ -50,7 +50,7 @@ func TestSendMessageSupportsMessengerGenericAttachments(t *testing.T) {
 				ProviderAccountID: "account-1", ProviderConversationID: "conversation-1",
 				Channel: "facebook", Text: "Here is your attachment",
 				IdempotencyKey: "attachment-" + tc.name,
-				Attachments: []ports.OutboundAttachment{{Type: tc.kind, URL: tc.url}},
+				Attachments:    []ports.OutboundAttachment{{Type: tc.kind, URL: tc.url}},
 			})
 			if err != nil {
 				t.Fatalf("SendMessage returned error: %v", err)
@@ -89,7 +89,7 @@ func TestSendMessageSupportsWhatsAppGenericAttachments(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var request struct {
-					AccountID string `json:"account_id"`
+					AccountID     string `json:"account_id"`
 					AttachmentURL string `json:"attachment_url"`
 				}
 				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
