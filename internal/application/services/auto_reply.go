@@ -1187,6 +1187,17 @@ func (s *AutoReplyService) persistValidatedProposalState(
 	if current != nil && current.Focus != nil {
 		appendHistoricalReference(*current.Focus)
 	}
+	if current != nil && current.Comparison != nil {
+		// Comparison member IDs may identify either items or offers in legacy
+		// rows. Preserve them as opaque historical references; do not guess
+		// their entity type or reuse them as a current comparison target.
+		for _, id := range current.Comparison.IDs {
+			appendHistoricalReference(ports.ConversationReference{
+				Type: "comparison_member",
+				ID:   strings.TrimSpace(id),
+			})
+		}
+	}
 
 	itemName := func(itemID string) *string {
 		if context == nil {
