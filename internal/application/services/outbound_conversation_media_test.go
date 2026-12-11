@@ -151,6 +151,25 @@ func TestOutboundResolverPresignsConversationImageFromRecordedProvider(t *testin
 	}
 }
 
+func TestOutboundResolverPreservesPDFFileKind(t *testing.T) {
+	presigner := &outboundMediaPresignerFake{url: "https://private.example/signed/document.pdf"}
+	resolver := outboundMediaResolver([]ports.OutboundMessageAttachmentRecord{{
+		AttachmentID: "attachment-pdf", BusinessID: "business-1", OutboundMessageID: "message-1",
+		MediaAssetID: "media-pdf", Kind: "file", MimeType: "application/pdf",
+		Status: "ready", StorageProvider: "r2", StorageKey: "conversation/business-1/media-pdf.pdf",
+		AssetPurpose: "conversation_attachment", AssetStatus: "ready",
+	}}, verifiedOutboundMediaCapability(), presigner)
+
+	delivery, err := resolver.Resolve(context.Background(), "business-1", "message-1")
+	if err != nil {
+		t.Fatalf("Resolve PDF file: %v", err)
+	}
+	if len(delivery.Attachments) != 1 || delivery.Attachments[0].Type != "file" ||
+		delivery.Attachments[0].URL != presigner.url {
+		t.Fatalf("PDF attachment kind was not preserved: %#v", delivery.Attachments)
+	}
+}
+
 func TestOutboundResolverRejectsConversationImageWithoutVerifiedCapability(t *testing.T) {
 	presigner := &outboundMediaPresignerFake{url: "https://private.example/signed/image"}
 	resolver := outboundMediaResolver([]ports.OutboundMessageAttachmentRecord{{
@@ -232,6 +251,51 @@ func TestManualOutboundLinksTenantOwnedReadyMediaInsideOutboxTransaction(t *test
 	}
 	if messages.recorded.ContentType != "image" || messages.recorded.TextContent != nil || len(result.Message.Attachments) != 1 {
 		t.Fatalf("image-only message was not represented correctly: message=%#v result=%#v", messages.recorded, result.Message)
+	}
+}
+
+func TestManualOutboundAcceptsVerifiedPDFFile(t *testing.T) {
+	const mediaID = "11111111-1111-4111-8111-111111111112"
+	connectionID := "conn-1"
+	outbound := &fakeOutboundRepository{}
+	outbox := &fakeOutboxStore{}
+	messages := &fakeMessageRepository{}
+	attachments := &outboundMessageAttachmentsFake{}
+	service := ManualOutboundMessageService{
+		Inbox: unitOwnedInbox{},
+		References: fakeReferenceRepository{record: ports.ConversationReferenceRecord{
+			ID: "ref-1", BusinessID: "biz-1", ConversationID: "conv-1",
+			System: "provider", ProviderRef: "socialapi", ResourceID: "provider-conv-1",
+			ConnectionID: &connectionID, IsCurrent: true, MappingStatus: "active",
+		}},
+		Connections: &fakeChannelConnectionRepository{record: ports.ChannelConnectionRecord{
+			ID: connectionID, BusinessID: "biz-1", ProviderReference: "socialapi",
+			Channel: "whatsapp", Status: "active",
+		}},
+		MediaAttachmentsEnabled: true,
+		Capabilities: outboundMediaCapabilityFake{records: verifiedOutboundMediaCapability()},
+		MediaAssets: outboundMediaAssetFake{asset: ports.MediaAsset{
+			ID: mediaID, BusinessID: "biz-1", Purpose: "conversation_attachment",
+			Kind: "file", MimeType: "application/pdf", Status: "ready",
+			StorageProvider: "r2", StorageKey: "conversation/biz-1/invoice.pdf",
+		}},
+		Attachments: attachments, Outbound: outbound, Outbox: outbox, Messages: messages,
+		Conversations: &fakeConversationRuntimeRepository{}, Transactions: fakeTransactionManager{},
+	}
+	_, err := service.Handle(context.Background(), commands.CreateOutboundMessageCommand{
+		Meta: commands.CommandMeta{
+			Actor: commands.ActorContext{BusinessID: "biz-1", PrincipalID: "agent-1", Role: "owner", Permissions: []string{"*"}},
+			IdempotencyKey: "reply-with-pdf-file-1",
+		},
+		ConversationID: "conv-1", AttachmentMediaIDs: []string{mediaID},
+	})
+	if err != nil {
+		t.Fatalf("Handle PDF attachment: %v", err)
+	}
+	if messages.recorded.ContentType != "file" || len(attachments.created) != 1 ||
+		attachments.created[0].Kind != "file" || outbox.calls != 1 {
+		t.Fatalf("PDF attachment was not persisted as a file message: message=%#v attachments=%#v outbox=%#v",
+			messages.recorded, attachments.created, outbox)
 	}
 }
 
