@@ -486,6 +486,8 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		var mediaUsage ports.CustomerSalesUsageTelemetry
 		var mediaReply string
 		candidateMedia, mediaReply, mediaUsage = s.selectReplyMedia(ctx, businessID, conversationID, run.ID, command.Text, proposal)
+		log.Printf("[CatalogMedia] stage=resolution_complete business=%s run=%s capability=%s policy=%s candidate_images=%d selection_model_requests=%d",
+			businessID, run.ID, proposal.Capability, effective.PolicyDecision, len(candidateMedia), mediaUsage.ModelRequests)
 		if len(candidateMedia) > 0 && strings.TrimSpace(mediaReply) != "" {
 			// Final wording is generated after the selected photos are known.
 			// This text is a preparation message, never proof of delivery.
@@ -496,6 +498,9 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		out.Usage.OutputTokens += mediaUsage.OutputTokens
 		out.Usage.ModelRequests += mediaUsage.ModelRequests
 		out.LatencyMs += mediaUsage.LatencyMs
+	} else if proposal.Capability == ports.CustomerSalesCapabilityRespondWithoutAction {
+		log.Printf("[CatalogMedia] stage=resolution_skipped business=%s run=%s capability=%s policy=%s reason=policy_not_allowed",
+			businessID, run.ID, proposal.Capability, effective.PolicyDecision)
 	}
 	now := s.now()
 	decisionID := s.id()
@@ -664,17 +669,36 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		// Revalidate each selected image inside the same transaction that
 		// creates outbound obligations. The worker revalidates at dispatch.
 		approvedMedia := make([]ports.CatalogMediaLink, 0, len(candidateMedia))
+		mediaRevalidationRejected := 0
 		if s.CatalogMedia != nil {
 			for _, option := range candidateMedia {
 				fresh, mediaErr := s.CatalogMedia.FindApprovedMediaLink(txCtx, businessID, option.ID)
-				if mediaErr != nil || fresh == nil || fresh.MediaID != option.MediaID ||
-					fresh.CatalogItemID != option.CatalogItemID ||
+				if mediaErr != nil {
+					mediaRevalidationRejected++
+					log.Printf("[CatalogMedia] stage=outbound_revalidation_rejected business=%s run=%s item_id=%s reason=repository_error error_type=%T",
+						businessID, run.ID, option.CatalogItemID, mediaErr)
+					continue
+				}
+				if fresh == nil {
+					mediaRevalidationRejected++
+					log.Printf("[CatalogMedia] stage=outbound_revalidation_rejected business=%s run=%s item_id=%s reason=link_missing",
+						businessID, run.ID, option.CatalogItemID)
+					continue
+				}
+				if fresh.MediaID != option.MediaID || fresh.CatalogItemID != option.CatalogItemID ||
 					!mediaVariantMatches(fresh.VariantID, option.VariantID) {
+					mediaRevalidationRejected++
+					log.Printf("[CatalogMedia] stage=outbound_revalidation_rejected business=%s run=%s item_id=%s reason=link_identity_changed",
+						businessID, run.ID, option.CatalogItemID)
 					continue
 				}
 				approvedMedia = append(approvedMedia, *fresh)
 			}
+		} else if len(candidateMedia) > 0 {
+			mediaRevalidationRejected = len(candidateMedia)
 		}
+		log.Printf("[CatalogMedia] stage=outbound_revalidation_complete business=%s run=%s candidates=%d approved=%d rejected=%d repository_ready=%t",
+			businessID, run.ID, len(candidateMedia), len(approvedMedia), mediaRevalidationRejected, s.CatalogMedia != nil)
 		if len(approvedMedia) > 0 {
 			first := approvedMedia[0]
 			if encoded, encodeErr := EncodeInteractiveContentReference(ports.InteractiveMessage{
@@ -683,9 +707,13 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 				contentReference = encoded
 				contentType = "mixed"
 			} else {
+				log.Printf("[CatalogMedia] stage=outbound_envelope_failed business=%s run=%s reason=encode_error error_type=%T",
+					businessID, run.ID, encodeErr)
 				return encodeErr
 			}
 		}
+		log.Printf("[CatalogMedia] stage=outbound_envelope_ready business=%s run=%s content_type=%s media_attached=%t approved_images=%d",
+			businessID, run.ID, contentType, contentType == "mixed", len(approvedMedia))
 		outbound, outboundErr := s.OutboundRepository.CreatePending(txCtx, ports.OutboundMessageDraft{
 			ID:                      outboundID,
 			BusinessID:              businessID,
