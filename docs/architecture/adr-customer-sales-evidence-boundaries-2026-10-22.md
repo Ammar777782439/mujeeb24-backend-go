@@ -33,8 +33,9 @@ The versioned prompts now make the following distinction explicit:
 
 Version changes:
 - `customer-sales-v15-evidence-boundaries` → `customer-sales-v16-contextual-reference`
+- `batch-evaluation-v2` → `batch-evaluation-v3-contextual-reference`
 - `final-evaluation-v5-evidence-boundaries` → `final-evaluation-v6-contextual-reference`
 
-The standalone Final Evaluation prompt repeats the same contextual-reference boundary because it is an independent stateless decision call. Batch Evaluation, Candidate Reduction, tool schemas, capability authorization, commercial grounding, and execution boundaries are not changed by this prompt amendment.
+The Batch Evaluation prompt now interprets each batch against the full current request plus chronological conversation context, while returning candidates only from its own batch. Candidate Reduction remains limited to pruning already validated candidates. The standalone Final Evaluation prompt repeats the same contextual-reference boundary because it is an independent stateless decision call. Tool schemas, capability authorization, commercial grounding, and execution boundaries are not changed by this prompt amendment.
 
 No Go keyword router, regex classifier, semantic search, vector index, or deterministic product matcher is introduced.
