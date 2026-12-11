@@ -30,8 +30,7 @@ func (r *ConversationMediaIngestionRepository) CreatePendingIngestion(ctx contex
 		strings.TrimSpace(draft.StorageKey) == "" || strings.TrimSpace(draft.Kind) == "" {
 		return ports.MediaAsset{}, invalidRepositoryInput("conversation_media.create_pending", "business, asset id, storage key and kind are required")
 	}
-	// All verified provider kinds can be materialized as pending placeholders.
-	// Only the image verifier currently has a path to mark an asset ready.
+	// All provider-neutral attachment kinds can be materialized as pending placeholders.
 	switch draft.Kind {
 	case "image", "video", "audio", "document", "file":
 	default:
@@ -140,32 +139,43 @@ func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Contex
 func conversationKindForMIME(mimeType string) string {
 	switch {
 	case strings.HasPrefix(mimeType, "image/"):
-		if mimeType == "image/jpeg" || mimeType == "image/png" { return "image" }
+		if mimeType == "image/jpeg" || mimeType == "image/png" {
+			return "image"
+		}
 	case strings.HasPrefix(mimeType, "video/"):
 		return "video"
 	case strings.HasPrefix(mimeType, "audio/"):
 		return "audio"
-	case mimeType == "application/pdf", mimeType == "application/msword",
-		mimeType == "application/vnd.ms-excel", mimeType == "application/vnd.ms-powerpoint",
+	case mimeType == "application/pdf",
+		mimeType == "application/msword",
+		mimeType == "application/vnd.ms-excel",
+		mimeType == "application/vnd.ms-powerpoint",
 		mimeType == "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		mimeType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 		mimeType == "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-		mimeType == "text/plain", mimeType == "application/rtf":
+		mimeType == "text/plain",
+		mimeType == "application/rtf":
 		return "document"
-	case mimeType == "application/zip", mimeType == "application/x-rar-compressed", mimeType == "application/x-7z-compressed":
+	case mimeType == "application/zip",
+		mimeType == "application/x-rar-compressed",
+		mimeType == "application/x-7z-compressed":
 		return "file"
 	default:
 		return ""
 	}
+	return ""
 }
 
 func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool {
-	if !validConversationAttachmentKind(media.Kind) || !conversationKindMatchesMIME(media.MimeType, media.Kind) || media.SizeBytes < 1 || media.SizeBytes > 25*1024*1024 || len(media.SHA256) != 32 {
+	if !validConversationAttachmentKind(media.Kind) ||
+		!conversationKindMatchesMIME(media.MimeType, media.Kind) ||
+		media.SizeBytes < 1 || media.SizeBytes > 25*1024*1024 || len(media.SHA256) != 32 {
 		return false
 	}
 	switch media.MimeType {
 	case "image/jpeg", "image/png":
-		return media.Width > 0 && media.Height > 0 && media.Width <= 12000 && media.Height <= 12000 &&
+		return media.Width > 0 && media.Height > 0 &&
+			media.Width <= 12000 && media.Height <= 12000 &&
 			int64(media.Width)*int64(media.Height) <= 16_000_000
 	case "video/mp4", "video/quicktime", "video/webm", "video/3gpp",
 		"audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "audio/wav", "audio/ogg",
@@ -173,7 +183,8 @@ func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool 
 		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 		"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-		"text/plain", "application/rtf", "application/zip", "application/x-rar-compressed", "application/x-7z-compressed":
+		"text/plain", "application/rtf", "application/zip",
+		"application/x-rar-compressed", "application/x-7z-compressed":
 		return media.Width == 0 && media.Height == 0
 	default:
 		return false
@@ -277,7 +288,7 @@ func (r *MessageAttachmentRepository) Create(ctx context.Context, draft ports.Me
 	return scanMessageAttachment(row, "message_attachment.create", true)
 }
 
-// CreateReadyOutbound links a ready, non-deleted conversation image to a public
+// CreateReadyOutbound links a ready, non-deleted conversation attachment to a public
 // outbound communication message. It intentionally does not accept provider refs.
 func (r *MessageAttachmentRepository) CreateReadyOutbound(ctx context.Context, draft ports.MessageAttachmentDraft) (ports.MessageAttachmentRecord, error) {
 	if strings.TrimSpace(draft.ID) == "" || strings.TrimSpace(draft.BusinessID) == "" ||
