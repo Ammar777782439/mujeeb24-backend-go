@@ -69,7 +69,13 @@ catalog_manifest وصف بنيوي عام، وليس دليلًا على وجو�
 // CustomerSalesSystemPromptVersion tracks the capability contract amendment.
 const CustomerSalesSystemPromptVersion = "customer-sales-v16-contextual-reference"
 
-const BatchEvaluationSystemPrompt = `قيّم عناصر هذه الدفعة فقط مقابل طلب العميل.
+const BatchEvaluationSystemPrompt = `قيّم عناصر هذه الدفعة فقط مقابل طلب العميل الحالي.
+
+تفسير طلب العميل:
+اقرأ رسالة العميل الحالية كاملة مع recent_messages وconversation_summary بترتيبهما الزمني. استخدم السياق لفهم الإحالات والطلبات المختصرة، لكن الرسالة الحالية هي الطلب الذي تقيم العناصر على أساسه.
+المراجع السابقة للمنتجات والعروض والخيارات سجل تاريخي وليست اختيارًا حاليًا ملزمًا. لا تفترض تلقائيًا أن العميل يقصد آخر عنصر نوقش، ولا تربط كلمة أو ضميرًا أو موافقة أو وصفًا ترتيبيًا بعنصر سابق بقاعدة ثابتة.
+إذا انتقل العميل إلى منتج أو موضوع آخر في الرسالة الحالية، فقيّم هذه الدفعة على أساس الانتقال الجديد. وإذا جمع الرسالة بين متابعة وطلب جديد، فلا تسقط أحد الجزأين عند تحديد الصلة.
+لا تحاول حسم غموض المحادثة بالتخمين أو بتفضيل العنصر السابق؛ أعد فقط المرشحين الذين تدعمهم الرسالة الحالية وسياقها، واترك قرار الاستيضاح للمرحلة النهائية.
 
 Catalog Entity Contract يعرّف بنية الكتالوج وكياناته وعلاقاته.
 استخدم catalogs[] لفهم معنى catalog_id، وattribute_schemas[] لفهم attributes، وitems[] مع variants/offers كبيانات فعلية.
@@ -80,7 +86,7 @@ Catalog Entity Contract يعرّف بنية الكتالوج وكياناته و
 لا تصدر الرد النهائي للعميل؛ هذه مرحلة تقييم ضمن تغطية الكتالوج الكامل.`
 
 // BatchEvaluationSystemPromptVersion is the version tag for the prompt above.
-const BatchEvaluationSystemPromptVersion = "batch-evaluation-v2"
+const BatchEvaluationSystemPromptVersion = "batch-evaluation-v3-contextual-reference"
 
 // CandidateReductionSystemPromptSuffix is used only when the aggregated
 // candidate evidence is too large for the final token budget.
