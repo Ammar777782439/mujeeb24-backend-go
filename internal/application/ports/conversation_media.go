@@ -45,6 +45,7 @@ type PendingConversationMediaAsset struct {
 // VerifiedConversationMedia contains server-derived metadata for any supported
 // conversation attachment. Dimensions are populated only for raster images.
 type VerifiedConversationMedia struct {
+	Kind      string
 	MimeType  string
 	SizeBytes int64
 	SHA256    []byte
