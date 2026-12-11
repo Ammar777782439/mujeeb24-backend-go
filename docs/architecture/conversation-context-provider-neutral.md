@@ -53,7 +53,7 @@ The Customer Sales and standalone Final Evaluation prompts explicitly prohibit f
 
 Mujeeb remains the authority for tenant scope, evidence retrieval, reference validation, and execution. The model may identify which prior reference a follow-up concerns, but it cannot supply or broaden a business ID.
 
-For backward compatibility, existing JSON columns and legacy fields remain readable during rollout. Every completed turn clears legacy focus/comparison values; any prior focus is first migrated into the bounded previous-reference history. Validated selections append deduplicated historical references. This is a behavioral retirement of focus, not a destructive reset of conversation history.
+For backward compatibility, existing JSON columns and legacy fields remain readable during rollout. After a validated Customer Sales proposal is processed, the state writer migrates any legacy focus and comparison member IDs into bounded historical references, then clears the legacy selectors. New validated selections append deduplicated historical references. This is a behavioral retirement of focus, not a destructive reset of conversation history.
 
 
 ### Prompt versions for contextual reference behavior
