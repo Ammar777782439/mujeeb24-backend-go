@@ -388,7 +388,7 @@ func singleMessage(v commands.MessageView) *contract.Single[contract.Message] {
 		out.Body.Data.Attachments = append(out.Body.Data.Attachments, contract.MessageAttachment{
 			AttachmentID: attachmentID, Type: attachment.Type, MediaID: contract.UUID(attachment.MediaID),
 			Caption: attachment.Caption, Status: attachment.Status,
-			MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes,
+			MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes, PreviewPath: attachment.PreviewPath,
 		})
 	}
 	return out
