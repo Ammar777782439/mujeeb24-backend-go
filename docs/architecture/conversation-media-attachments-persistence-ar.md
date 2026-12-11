@@ -1,7 +1,7 @@
 # Conversation Media & Attachments — Persistence Slice 2
 
 **Branch:** `feat/conversation-media-attachments`  
-**Scope:** Tenant-safe media metadata and relations, inbound WhatsApp image ingestion, private merchant image upload and reads, plus one-image manual outbound persistence and SocialAPI outbox resolution.
+**Scope:** Tenant-safe media metadata and relations, generic inbound WhatsApp attachment ingestion, private merchant attachment upload and reads, plus single-attachment manual outbound persistence and SocialAPI outbox resolution.
 
 ## What changed
 
@@ -9,9 +9,9 @@
 - Existing assets are retained as `media_kind=image`; the new kind field supports the provider-neutral logical kinds already defined in the channel contract.
 - `pending_ingestion` is a distinct MediaAsset lifecycle state, separate from a merchant's pending upload.
 - `message_attachments` is a dedicated relation to `communication_messages` and `media_assets`, both guarded by composite `(business_id, id)` foreign keys.
-- `ConversationMediaIngestionRepository` creates tenant-scoped pending assets for image/video/audio/document/file and promotes verified image metadata only.
+- `ConversationMediaIngestionRepository` creates tenant-scoped pending assets for image/video/audio/document/file and promotes server-verified metadata for supported image, video, audio, document and file kinds.
 - `MessageAttachmentRepository` creates/lists message attachment relations and marks them ready only after the backing MediaAsset is ready.
-- `ConversationImageUploadService` exposes `POST /api/v1/businesses/{business_id}/conversation-media/uploads` for bounded base64 JPEG/PNG uploads (10 MiB decoded maximum). It verifies actual bytes/dimensions, creates `MediaAsset(purpose=conversation_attachment)`, writes to the provider recorded on that asset outside SQL, and marks it ready. `ManualOutboundMessageService` can then link one ready merchant-owned image to a public message.
+- `ConversationAttachmentUploadService` exposes `POST /api/v1/businesses/{business_id}/conversation-media/uploads` for bounded base64 uploads (25 MiB decoded maximum). It verifies actual bytes/MIME, validates image dimensions when applicable, creates `MediaAsset(purpose=conversation_attachment)`, writes to the provider recorded on that asset outside SQL, and marks it ready. `ManualOutboundMessageService` can then link one ready merchant-owned attachment of a supported kind to a public message.
 - The message list projects attachment IDs and status. The read URL endpoint is tenant/conversation/message scoped and issues a five-minute URL only for a public message whose attachment and asset are both ready.
 - The S3 adapter permits the isolated `conversation/` object namespace alongside `catalog/`; the Catalog feature flag remains independent from `CONVERSATION_MEDIA_ENABLED`. When Conversation Media is enabled, both API and worker startup validate the selected private-storage provider and require `SOCIALAPI_API_KEY`; when disabled, inbound attachments do not create pending database rows.
 - SocialAPI `content.media[]` is normalized for inbound events. The temporary URL is validated and discarded; only an opaque SocialAPI interaction-id/attachment-index reference crosses into the domain.
