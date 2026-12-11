@@ -561,8 +561,17 @@ func TestPersistValidatedProposalStateStoresReferencesWithoutCurrentFocus(t *tes
 	if states.saved.Focus != nil || states.saved.Comparison != nil {
 		t.Fatalf("legacy focus/comparison selectors were not cleared: %#v", states.saved)
 	}
-	if len(states.saved.Previous) != 3 {
-		t.Fatalf("expected prior focus, existing reference and new selection to be retained, got %#v", states.saved.Previous)
+	if len(states.saved.Previous) != 5 {
+		t.Fatalf("expected prior focus, comparison members, existing reference and new selection to be retained, got %#v", states.saved.Previous)
+	}
+	comparisonMembers := 0
+	for _, reference := range states.saved.Previous {
+		if reference.Type == "comparison_member" {
+			comparisonMembers++
+		}
+	}
+	if comparisonMembers != 2 {
+		t.Fatalf("legacy comparison members were not preserved as opaque historical references: %#v", states.saved.Previous)
 	}
 	last := states.saved.Previous[len(states.saved.Previous)-1]
 	if last.Type != "offer" || last.ID != offerID || last.ItemID == nil || *last.ItemID != "item-current" {
@@ -595,7 +604,12 @@ func TestPersistValidatedProposalStateClearsLegacyFocusWithoutNewSelection(t *te
 	if states.saved.Focus != nil || states.saved.Comparison != nil {
 		t.Fatalf("legacy selectors remained after a turn without selection: %#v", states.saved)
 	}
-	if len(states.saved.Previous) != 1 || states.saved.Previous[0].ID != "legacy-item" {
-		t.Fatalf("legacy focus was not retained as historical context: %#v", states.saved.Previous)
+	if len(states.saved.Previous) != 3 {
+		t.Fatalf("legacy focus and comparison references were not retained as history: %#v", states.saved.Previous)
+	}
+	if states.saved.Previous[0].Type != "item" || states.saved.Previous[0].ID != "legacy-item" ||
+		states.saved.Previous[1].Type != "comparison_member" || states.saved.Previous[1].ID != "legacy-item" ||
+		states.saved.Previous[2].Type != "comparison_member" || states.saved.Previous[2].ID != "another-item" {
+		t.Fatalf("legacy state migration produced unexpected historical references: %#v", states.saved.Previous)
 	}
 }
