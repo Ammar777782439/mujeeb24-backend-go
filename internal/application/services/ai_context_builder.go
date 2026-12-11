@@ -224,7 +224,13 @@ func (b AutoReplyContextBuilder) Build(ctx context.Context, input ports.Customer
 		}
 		if page.HasMore {
 			log.Printf("[AIContext] DIRECT_CATALOG_SKIPPED business=%s limit=%d reason=catalog_exceeds_direct_window", input.BusinessID, directCatalogLimit)
-		} else if len(page.Items) > 0 {
+		} else {
+			if context.CatalogManifest == nil {
+				return ports.CustomerSalesContext{}, errors.New("direct catalog page cannot be verified without an active catalog manifest")
+			}
+			if context.CatalogManifest.TotalActiveItems != len(page.Items) {
+				return ports.CustomerSalesContext{}, errors.New("direct catalog projection item count does not match the active catalog manifest")
+			}
 			log.Printf("[AIContext] DIRECT_CATALOG_READY business=%s items=%d complete=true", input.BusinessID, len(page.Items))
 			for _, bundle := range page.Items {
 				context.CatalogEvidence = append(context.CatalogEvidence, catalogItemEvidence(bundle.Item, now))
