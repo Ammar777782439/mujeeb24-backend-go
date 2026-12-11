@@ -329,3 +329,13 @@ The context-builder tests cover both invariants:
 2. A truncated catalog page is not exposed as complete evidence.
 
 The implementation must also be validated with the repository's Go test suite and the production provider/token-count path before release. No latency or cost target in this document is considered verified by these unit tests alone.
+
+
+### Customer Sales prompt alignment
+
+The direct-context design is paired with the contextual-reference prompt amendment:
+
+- `customer-sales-v16-contextual-reference` interprets the complete current customer message with chronological recent messages and the committed summary.
+- `final-evaluation-v6-contextual-reference` applies the same rule after token-budgeted catalog evaluation.
+- Historical product/offer/variant references are conversation memory only. They do not narrow the evidence injected for the current turn or supersede a newly named product/topic.
+- No fixed lexical mappings, keyword router, regular-expression classifier, semantic search, or Go-side product matcher are introduced.
