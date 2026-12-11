@@ -27,7 +27,7 @@ type PlatformAccessChecker interface {
 type Dependencies struct {
 	CatalogMediaService              services.CatalogMediaService
 	CatalogImageUpload               services.CatalogImageUploadService
-	ConversationImageUpload          services.ConversationImageUploadService
+	ConversationAttachmentUpload          services.ConversationAttachmentUploadService
 	SalesAdmin                       ports.SalesAdminPort
 	Scope                            ScopeProvider
 	PlatformAccess                   PlatformAccessChecker
