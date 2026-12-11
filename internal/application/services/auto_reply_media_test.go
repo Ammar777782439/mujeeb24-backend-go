@@ -43,9 +43,9 @@ func (r galleryMediaRepo) FindApprovedMediaLink(_ context.Context, businessID, i
 }
 
 type photoSelectionFake struct {
-	ids      []string
+	ids       []string
 	replyText string
-	captured *[]ports.CustomerMediaOption
+	captured  *[]ports.CustomerMediaOption
 }
 
 func (m photoSelectionFake) SelectMedia(_ context.Context, input ports.CustomerMediaSelectionInput) (ports.CustomerMediaSelectionOutput, error) {
