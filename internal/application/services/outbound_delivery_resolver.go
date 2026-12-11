@@ -101,7 +101,7 @@ func (r MujeebOutboundDeliveryResolver) Resolve(ctx context.Context, businessID,
 			if attachment.BusinessID != businessID || attachment.OutboundMessageID != outboundMessageID ||
 				attachment.Status != "ready" || attachment.AssetPurpose != "conversation_attachment" ||
 				attachment.AssetStatus != "ready" || attachment.AssetDeleted ||
-				conversationMediaKindForMIME(attachment.MimeType) != attachment.Kind || !conversationAttachmentAllowed(connection.Channel, attachment.Kind) ||
+				!conversationMediaKindMatches(attachment.MimeType, attachment.Kind) || !conversationAttachmentAllowed(connection.Channel, attachment.Kind) ||
 				strings.TrimSpace(attachment.StorageProvider) == "" || strings.TrimSpace(attachment.StorageKey) == "" ||
 				r.Capabilities == nil || r.ConversationMediaObjects == nil || len(delivery.Attachments) != 0 {
 				log.Printf("[ConversationMedia] stage=dispatch_rejected business=%s outbound=%s reason=attachment_or_capability_unavailable", businessID, outboundMessageID)
