@@ -53,6 +53,8 @@ func verifyConversationMedia(data []byte, declaredKind, fileName string) (ports.
 func detectConversationMediaMIME(data []byte, fileName string) string {
 	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(fileName)))
 	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+		if ext == ".m4a" { return "audio/mp4" }
+		if ext == ".3gp" { return "video/3gpp" }
 		if strings.Contains(string(data[8:12]), "qt") {
 			return "video/quicktime"
 		}
@@ -62,8 +64,12 @@ func detectConversationMediaMIME(data []byte, fileName string) string {
 		return "video/webm"
 	}
 	if len(data) >= 3 && string(data[:3]) == "ID3" || len(data) >= 2 && data[0] == 0xff && data[1]&0xe0 == 0xe0 {
+		if ext == ".aac" { return "audio/aac" }
 		return "audio/mpeg"
 	}
+	if len(data) >= 6 && string(data[:6]) == "#!AMR\\n" { return "audio/amr" }
+	if len(data) >= 5 && string(data[:5]) == "{\\\\rtf" { return "application/rtf" }
+	if len(data) >= 8 && bytes.Equal(data[:8], []byte{0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1}) && ext == ".doc" { return "application/msword" }
 	if len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WAVE" {
 		return "audio/wav"
 	}
@@ -119,6 +125,10 @@ func conversationMediaExtension(mimeType string) string {
 	case "video/quicktime": return ".mov"
 	case "video/webm": return ".webm"
 	case "audio/mpeg": return ".mp3"
+	case "audio/mp4": return ".m4a"
+	case "audio/aac": return ".aac"
+	case "audio/amr": return ".amr"
+	case "video/3gpp": return ".3gp"
 	case "audio/wav": return ".wav"
 	case "audio/ogg": return ".ogg"
 	case "application/pdf": return ".pdf"
