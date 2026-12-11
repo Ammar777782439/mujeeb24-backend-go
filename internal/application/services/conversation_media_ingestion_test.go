@@ -191,18 +191,18 @@ func TestConversationMediaIngestionStoresVerifiedImageOnRecordedProvider(t *test
 func TestConversationMediaIngestionStoresVerifiedWhatsAppPDF(t *testing.T) {
 	processor, attachments, assets, resolver, downloader, objects := conversationMediaFixture(t)
 	pdf := []byte("%PDF-1.7\\nwhatsapp-document-fixture")
-	attachments.claimed[0].Kind = "document"
-	assets.asset.Kind = "document"
+	attachments.claimed[0].Kind = "file"
+	assets.asset.Kind = "file"
 	assets.asset.StorageKey = "conversation/business-1/asset-1.pdf"
-	resolver.source.Kind = "document"
+	resolver.source.Kind = "file"
 	downloader.body = pdf
 	processed, err := processor.Process(context.Background(), 10)
 	if err != nil || processed != 1 {
 		t.Fatalf("processed=%d err=%v", processed, err)
 	}
 	if objects.puts != 1 || objects.mime != "application/pdf" || !bytes.Equal(objects.body, pdf) ||
-		assets.asset.Kind != "document" || assets.asset.Status != "ready" || attachments.ready != 1 || attachments.failed != 0 {
-		t.Fatalf("WhatsApp document was not materialized: objects=%#v asset=%#v attachments=%#v", objects, assets.asset, attachments)
+		assets.asset.Kind != "file" || assets.asset.Status != "ready" || attachments.ready != 1 || attachments.failed != 0 {
+		t.Fatalf("WhatsApp file attachment was not materialized: objects=%#v asset=%#v attachments=%#v", objects, assets.asset, attachments)
 	}
 }
 
