@@ -207,6 +207,7 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 			result.Message.Attachments = append(result.Message.Attachments, commands.MessageAttachmentView{
 				AttachmentID: attachment.ID, Type: attachment.Kind, MediaID: attachment.MediaAssetID,
 				Caption: attachment.Caption, Status: attachment.Status,
+				MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes,
 			})
 		}
 		return nil
