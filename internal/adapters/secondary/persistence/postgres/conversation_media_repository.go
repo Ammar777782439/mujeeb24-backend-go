@@ -166,8 +166,8 @@ func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool 
 	case "image/jpeg", "image/png":
 		return media.Width > 0 && media.Height > 0 && media.Width <= 12000 && media.Height <= 12000 &&
 			int64(media.Width)*int64(media.Height) <= 16_000_000
-	case "video/mp4", "video/quicktime", "video/webm",
-		"audio/mpeg", "audio/wav", "audio/ogg",
+	case "video/mp4", "video/quicktime", "video/webm", "video/3gpp",
+		"audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "audio/wav", "audio/ogg",
 		"application/pdf", "application/msword",
 		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
