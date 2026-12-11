@@ -561,11 +561,41 @@ func TestPersistValidatedProposalStateStoresReferencesWithoutCurrentFocus(t *tes
 	if states.saved.Focus != nil || states.saved.Comparison != nil {
 		t.Fatalf("legacy focus/comparison selectors were not cleared: %#v", states.saved)
 	}
-	if len(states.saved.Previous) != 2 {
-		t.Fatalf("expected existing and newly selected references, got %#v", states.saved.Previous)
+	if len(states.saved.Previous) != 3 {
+		t.Fatalf("expected prior focus, existing reference and new selection to be retained, got %#v", states.saved.Previous)
 	}
 	last := states.saved.Previous[len(states.saved.Previous)-1]
 	if last.Type != "offer" || last.ID != offerID || last.ItemID == nil || *last.ItemID != "item-current" {
 		t.Fatalf("selected offer was not preserved as a historical reference: %#v", last)
+	}
+}
+
+
+func TestPersistValidatedProposalStateClearsLegacyFocusWithoutNewSelection(t *testing.T) {
+	states := &stubStateRepository{record: ports.ConversationStateRecord{
+		BusinessID: "business-1",
+		ConversationID: "conversation-1",
+		Focus: &ports.ConversationFocus{Type: "item", ID: "legacy-item", Name: stringPtr("منتج سابق")},
+		Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{"legacy-item", "another-item"}},
+	}}
+	service := &AutoReplyService{StateRepository: states}
+	if err := service.persistValidatedProposalState(
+		context.Background(),
+		&states.record,
+		"business-1",
+		"conversation-1",
+		ports.CapabilityDecision{},
+		nil,
+	); err != nil {
+		t.Fatalf("persistValidatedProposalState: %v", err)
+	}
+	if states.saved == nil {
+		t.Fatal("expected legacy state to be migrated")
+	}
+	if states.saved.Focus != nil || states.saved.Comparison != nil {
+		t.Fatalf("legacy selectors remained after a turn without selection: %#v", states.saved)
+	}
+	if len(states.saved.Previous) != 1 || states.saved.Previous[0].ID != "legacy-item" {
+		t.Fatalf("legacy focus was not retained as historical context: %#v", states.saved.Previous)
 	}
 }
