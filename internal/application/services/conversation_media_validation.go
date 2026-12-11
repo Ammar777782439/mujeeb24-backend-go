@@ -162,7 +162,7 @@ func conversationMediaKindMatches(mimeType, kind string) bool {
 	}
 	actual := conversationMediaKindForMIME(mimeType)
 	if kind == "file" {
-		return actual != ""
+		return actual == "document" || actual == "file"
 	}
 	return actual == kind
 }
