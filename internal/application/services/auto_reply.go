@@ -287,9 +287,12 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 	// Per contract ④ §8, call the AI gateway via the CustomerSalesDecisionPort.
 	log.Printf("[AutoReply] AI_GATEWAY_CALL business=%s conversation=%s run=%s", businessID, conversationID, run.ID)
 	fullCatalogAvailable := s.fullCatalogReady(run)
-	if builtContext != nil && len(builtContext.CatalogEvidence) > 0 && catalogManifestItemCount(builtContext.CatalogManifest) <= len(builtContext.CatalogEvidence) {
-		// When the active catalog is already completely present in context,
-		// do not offer evaluate_full_catalog to avoid redundant multi-turn batch loops.
+	if builtContext != nil && builtContext.CatalogManifest != nil &&
+		catalogManifestItemCount(builtContext.CatalogManifest) == len(builtContext.CatalogEvidence) {
+		// The context builder sets catalog evidence only after a complete page
+		// and manifest-count match. An empty, verified catalog is complete too.
+		// Do not invoke the legacy batch path when there is no additional catalog
+		// data to retrieve.
 		fullCatalogAvailable = false
 	}
 	capabilities := ports.CustomerSalesCapabilities(fullCatalogAvailable, s.Sales != nil && builtContext != nil && builtContext.Sales != nil && builtContext.Sales.Enabled && builtContext.Sales.AllowInteractions)
