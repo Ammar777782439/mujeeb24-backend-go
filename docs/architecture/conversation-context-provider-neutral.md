@@ -51,4 +51,4 @@ The context builder does not use legacy `focus` or `comparison` fields to decide
 
 Mujeeb remains the authority for tenant scope, evidence retrieval, reference validation, and execution. The model may identify which prior reference a follow-up concerns, but it cannot supply or broaden a business ID.
 
-For backward compatibility, existing JSON columns and legacy fields remain readable during rollout. New validated selections clear legacy focus/comparison values and append deduplicated references to the bounded previous-reference history. This is a behavioral retirement of focus, not a destructive reset of conversation history.
+For backward compatibility, existing JSON columns and legacy fields remain readable during rollout. Every completed turn clears legacy focus/comparison values; any prior focus is first migrated into the bounded previous-reference history. Validated selections append deduplicated historical references. This is a behavioral retirement of focus, not a destructive reset of conversation history.
