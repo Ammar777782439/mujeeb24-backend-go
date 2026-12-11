@@ -124,7 +124,7 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 					return appErrors.New(appErrors.CodeConflict, "selected conversation media asset is not ready for outbound use")
 				}
 				mime := strings.ToLower(strings.TrimSpace(asset.MimeType))
-				if conversationMediaKindForMIME(mime) != asset.Kind || !conversationAttachmentAllowed(connection.Channel, asset.Kind) {
+				if !conversationMediaKindMatches(mime, asset.Kind) || !conversationAttachmentAllowed(connection.Channel, asset.Kind) {
 					return appErrors.New(appErrors.CodeValidation, "attachment type is not supported by this channel or does not match verified media")
 				}
 				if strings.TrimSpace(asset.StorageProvider) == "" || strings.TrimSpace(asset.StorageKey) == "" {
