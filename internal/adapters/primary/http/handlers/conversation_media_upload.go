@@ -34,7 +34,7 @@ func (s *Server) dispatchConversationMediaUpload(ctx context.Context, operationI
 	}
 	out := &contract.Single[contract.ConversationMediaAssetView]{}
 	out.Body.Data = contract.ConversationMediaAssetView{
-		ID: asset.ID, MimeType: asset.MimeType, SizeBytes: asset.SizeBytes,
+		ID: asset.ID, Kind: asset.Kind, MimeType: asset.MimeType, SizeBytes: asset.SizeBytes,
 		Width: asset.Width, Height: asset.Height, Status: asset.Status,
 	}
 	return out, true
