@@ -20,10 +20,11 @@ type ConversationAttachmentUploadInput struct {
 
 type ConversationMediaAssetView struct {
 	ID        string `json:"id"`
+	Kind      string `json:"kind" enum:"image,video,audio,document,file"`
 	MimeType  string `json:"mime_type"`
 	SizeBytes int64  `json:"size_bytes"`
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
 	Status    string `json:"status"`
 }
 
