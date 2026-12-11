@@ -209,7 +209,7 @@ func TestAutoReplyContextBuilderGroundsCatalogAgainstPostgres(t *testing.T) {
 		BusinessID: businessID, ConversationID: conversationID, Text: "أريد الانتقال إلى موضوع آخر",
 		ConversationState: &ports.ConversationStateRecord{
 			BusinessID: businessID, ConversationID: conversationID,
-			Focus: &ports.ConversationFocus{Type: "offer", ID: targetOfferID, ItemID: &wrongItemID},
+			Focus:      &ports.ConversationFocus{Type: "offer", ID: targetOfferID, ItemID: &wrongItemID},
 			Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{targetOfferID, itemID}},
 		},
 	})
