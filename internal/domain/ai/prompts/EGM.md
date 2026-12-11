@@ -7,7 +7,7 @@ Defines versioned, canonical system prompts and operational boundary instruction
 - `CustomerSalesSystemPrompt`: Boundary contract for customer conversation, intent understanding, evidence requirements, and capability function calling ([prompts.go](./prompts.go#L25)).
 - `CustomerSalesSystemPromptVersion`: Version identifier string (`customer-sales-v16-contextual-reference`) ([prompts.go](./prompts.go#L65)).
 - `MerchantCatalogAIV2SystemPrompt`: Boundary contract for merchant catalog authoring, entity operations, and proposal creation ([merchant_catalog_v2.go](./merchant_catalog_v2.go#L6)).
-- `BatchEvaluationSystemPrompt` / `BatchEvaluationSystemPromptVersion`: First-stage catalog candidate evaluation prompt and version (`batch-evaluation-v2`) ([prompts.go](./prompts.go#L67-L78)).
+- `BatchEvaluationSystemPrompt` / `BatchEvaluationSystemPromptVersion`: First-stage catalog candidate evaluation prompt and version (`batch-evaluation-v3-contextual-reference`) ([prompts.go](./prompts.go#L67-L78)).
 - `CandidateReductionSystemPromptSuffix`: Token budget pruning instructions for large candidate sets ([prompts.go](./prompts.go#L82)).
 - `FinalEvaluationSystemPrompt` / `FinalEvaluationSystemPromptVersion`: Standalone terminal decision prompt and version (`final-evaluation-v6-contextual-reference`) ([prompts.go](./prompts.go#L97-L116)).
 
@@ -34,6 +34,6 @@ Defines versioned, canonical system prompts and operational boundary instruction
 - No isolated word, pronoun, affirmation, or ordinal phrase has a fixed entity mapping outside the full conversation.
 - A newly named product or topic in the current message supersedes the previous topic for that part of the request.
 - When more than one interpretation remains materially plausible after reading the complete context, ask one concise clarification rather than guessing.
-- The Customer Sales and standalone Final Evaluation prompts carry the same continuity boundary; Batch Evaluation and Candidate Reduction contracts remain unchanged.
+- Customer Sales, Batch Evaluation, and standalone Final Evaluation carry the same current-message and historical-reference boundary. Candidate Reduction retains its separate bounded pruning responsibility and cannot broaden the batch evidence.
 - No keyword router, regular-expression intent detector, Arabic lexical rules, or deterministic Go product matcher is introduced.
-- Prompt text is versioned as `customer-sales-v16-contextual-reference` and `final-evaluation-v6-contextual-reference`.
+- Prompt text is versioned as `customer-sales-v16-contextual-reference`, `batch-evaluation-v3-contextual-reference`, and `final-evaluation-v6-contextual-reference`.
