@@ -233,7 +233,8 @@ func TestManualOutboundLinksTenantOwnedReadyMediaInsideOutboxTransaction(t *test
 	if messages.recorded.ContentType != "mixed" || len(attachments.created) != 1 ||
 		attachments.created[0].CommunicationMessageID != messages.recorded.ID ||
 		attachments.created[0].MediaAssetID != mediaID || len(result.Message.Attachments) != 1 ||
-		result.Message.Attachments[0].Status != "ready" {
+		result.Message.Attachments[0].Status != "ready" ||
+		result.Message.Attachments[0].PreviewPath != "/api/v1/businesses/biz-1/conversations/conv-1/messages/"+messages.recorded.ID+"/attachments/"+attachments.created[0].ID+"/read-url" {
 		t.Fatalf("conversation image was not attached to the public message: msg=%#v attachments=%#v result=%#v",
 			messages.recorded, attachments.created, result.Message)
 	}
