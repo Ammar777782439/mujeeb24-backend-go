@@ -146,12 +146,13 @@ func conversationKindForMIME(mimeType string) string {
 	case strings.HasPrefix(mimeType, "audio/"):
 		return "audio"
 	case mimeType == "application/pdf", mimeType == "application/msword",
+		mimeType == "application/vnd.ms-excel", mimeType == "application/vnd.ms-powerpoint",
 		mimeType == "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		mimeType == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 		mimeType == "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 		mimeType == "text/plain", mimeType == "application/rtf":
 		return "document"
-	case mimeType == "application/zip":
+	case mimeType == "application/zip", mimeType == "application/x-rar-compressed", mimeType == "application/x-7z-compressed":
 		return "file"
 	default:
 		return ""
@@ -168,11 +169,11 @@ func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool 
 			int64(media.Width)*int64(media.Height) <= 16_000_000
 	case "video/mp4", "video/quicktime", "video/webm", "video/3gpp",
 		"audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "audio/wav", "audio/ogg",
-		"application/pdf", "application/msword",
+		"application/pdf", "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
 		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 		"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-		"text/plain", "application/rtf", "application/zip":
+		"text/plain", "application/rtf", "application/zip", "application/x-rar-compressed", "application/x-7z-compressed":
 		return media.Width == 0 && media.Height == 0
 	default:
 		return false
