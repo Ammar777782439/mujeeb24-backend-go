@@ -358,6 +358,8 @@ type MessageAttachment struct {
 	AttachmentID *UUID  `json:"attachment_id,omitempty" format:"uuid"`
 	Type         string `json:"type" enum:"image,video,audio,document,file"`
 	MediaID      UUID   `json:"media_id,omitempty" format:"uuid"`
+	MimeType     string `json:"mime_type,omitempty"`
+	SizeBytes    int64  `json:"size_bytes,omitempty"`
 	Caption      string `json:"caption,omitempty"`
 	Status       string `json:"status,omitempty" enum:"pending_ingestion,ready,failed"`
 	PreviewPath  string `json:"preview_path,omitempty"`
