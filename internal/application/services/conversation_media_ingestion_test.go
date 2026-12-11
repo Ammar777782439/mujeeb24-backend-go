@@ -62,6 +62,16 @@ func (f *conversationMediaAssetsFake) CreatePendingIngestion(context.Context, po
 func (f *conversationMediaAssetsFake) GetAsset(context.Context, string, string) (ports.MediaAsset, error) {
 	return f.asset, nil
 }
+func (f *conversationMediaAssetsFake) MarkMediaReady(_ context.Context, _, _ string, verified ports.VerifiedConversationMedia) (ports.MediaAsset, error) {
+	f.marked = ports.VerifiedImage{MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256, Width: verified.Width, Height: verified.Height}
+	f.asset.Status = "ready"
+	f.asset.MimeType = verified.MimeType
+	f.asset.SizeBytes = verified.SizeBytes
+	f.asset.SHA256 = verified.SHA256
+	f.asset.Width = verified.Width
+	f.asset.Height = verified.Height
+	return f.asset, nil
+}
 func (f *conversationMediaAssetsFake) MarkImageReady(_ context.Context, _, _ string, verified ports.VerifiedImage) (ports.MediaAsset, error) {
 	f.marked = verified
 	f.asset.Status = "ready"
@@ -175,6 +185,24 @@ func TestConversationMediaIngestionStoresVerifiedImageOnRecordedProvider(t *test
 		attachments.ready != 1 || attachments.failed != 0 || attachments.retried != 0 {
 		t.Fatalf("unexpected ingestion state: resolver=%d downloader=%d objects=%#v asset=%#v verified=%#v attachments=%#v",
 			resolver.calls, downloader.calls, objects, assets.asset, assets.marked, attachments)
+	}
+}
+
+func TestConversationMediaIngestionStoresVerifiedWhatsAppPDF(t *testing.T) {
+	processor, attachments, assets, resolver, downloader, objects := conversationMediaFixture(t)
+	pdf := []byte("%PDF-1.7\\nwhatsapp-document-fixture")
+	attachments.claimed[0].Kind = "file"
+	assets.asset.Kind = "file"
+	assets.asset.StorageKey = "conversation/business-1/asset-1.pdf"
+	resolver.source.Kind = "file"
+	downloader.body = pdf
+	processed, err := processor.Process(context.Background(), 10)
+	if err != nil || processed != 1 {
+		t.Fatalf("processed=%d err=%v", processed, err)
+	}
+	if objects.puts != 1 || objects.mime != "application/pdf" || !bytes.Equal(objects.body, pdf) ||
+		assets.asset.Kind != "file" || assets.asset.Status != "ready" || attachments.ready != 1 || attachments.failed != 0 {
+		t.Fatalf("WhatsApp file attachment was not materialized: objects=%#v asset=%#v attachments=%#v", objects, assets.asset, attachments)
 	}
 }
 

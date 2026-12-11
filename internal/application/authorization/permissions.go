@@ -58,7 +58,7 @@ func buildOperationPermissions() map[string]string {
 	register(PermissionTeamRead, "listTeamMembers", "listTeamInvitations")
 	register(PermissionTeamManage, "createTeamInvitation", "revokeTeamInvitation", "resendTeamInvitation", "updateTeamMemberRole", "updateTeamMemberAccess", "revokeTeamMember")
 	register(PermissionConversationsRead, "getCatalogMediaPreview", "getConversationAttachmentReadURL", "listConversations", "getConversation", "listConversationMessages", "getConversationSummary", "getConversationInboxOverview", "listCustomerConversations", "markConversationRead")
-	register(PermissionConversationsReply, "uploadConversationImage", "createOutboundMessage", "claimConversation", "addPrivateNote", "updateConversationLabels", "sendCannedReply", "listCannedReplies", "createCannedReply", "updateCannedReply")
+	register(PermissionConversationsReply, "uploadConversationAttachment", "createOutboundMessage", "claimConversation", "addPrivateNote", "updateConversationLabels", "sendCannedReply", "listCannedReplies", "createCannedReply", "updateCannedReply")
 	register(PermissionConversationsAssign, "assignConversation", "updateConversation", "listConversationAssignees")
 	register(PermissionCustomersRead, "listCustomers", "getCustomer")
 	register(PermissionCustomersWrite, "createCustomer", "updateCustomer", "mergeCustomer")

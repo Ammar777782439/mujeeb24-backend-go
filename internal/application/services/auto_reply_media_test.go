@@ -17,10 +17,17 @@ type galleryMediaRepo struct {
 }
 
 func (r galleryMediaRepo) ListGallery(_ context.Context, businessID, itemID string, variantID *string) ([]ports.CatalogMediaLink, error) {
-	if businessID != "business-1" || itemID != "phone" || !mediaVariantMatches(variantID, stringPtr("blue")) {
+	if businessID != "business-1" || itemID == "" {
 		return nil, fmt.Errorf("incorrect gallery scope")
 	}
-	return r.links, nil
+	result := make([]ports.CatalogMediaLink, 0, len(r.links))
+	for _, link := range r.links {
+		if link.BusinessID == businessID && link.CatalogItemID == itemID &&
+			mediaVariantMatches(link.VariantID, variantID) {
+			result = append(result, link)
+		}
+	}
+	return result, nil
 }
 func (r galleryMediaRepo) FindApprovedMediaLink(_ context.Context, businessID, id string) (*ports.CatalogMediaLink, error) {
 	if businessID != "business-1" {
@@ -38,9 +45,13 @@ func (r galleryMediaRepo) FindApprovedMediaLink(_ context.Context, businessID, i
 type photoSelectionFake struct {
 	ids       []string
 	replyText string
+	captured  *[]ports.CustomerMediaOption
 }
 
-func (m photoSelectionFake) SelectMedia(_ context.Context, _ ports.CustomerMediaSelectionInput) (ports.CustomerMediaSelectionOutput, error) {
+func (m photoSelectionFake) SelectMedia(_ context.Context, input ports.CustomerMediaSelectionInput) (ports.CustomerMediaSelectionOutput, error) {
+	if m.captured != nil {
+		*m.captured = append(*m.captured, input.Options...)
+	}
 	return ports.CustomerMediaSelectionOutput{MediaLinkIDs: m.ids, ReplyText: m.replyText}, nil
 }
 
@@ -88,6 +99,61 @@ func photoTestService(ids []string) (AutoReplyService, *photoRecordingOutbound, 
 	service.Subscriptions = &stubSubscriptionsRepo{items: []ports.SubscriptionRecord{{ID: "sub", BusinessID: "business-1", Status: "ACTIVE"}}}
 	service.AIPricing = &stubPricingRepoAlwaysFail{}
 	return service, outbound, outbox
+}
+
+func TestSelectReplyMediaOffersMainAndOnlySelectedVariantImages(t *testing.T) {
+	now := time.Now().UTC()
+	blue, red := "blue", "red"
+	links := []ports.CatalogMediaLink{
+		{ID: "growth-main", BusinessID: "business-1", CatalogItemID: "growth", MediaID: "asset-main", Status: "active", ApprovedAt: &now, IsPrimary: true, AltText: "صورة باقة نمو"},
+		{ID: "growth-blue", BusinessID: "business-1", CatalogItemID: "growth", VariantID: &blue, MediaID: "asset-blue", Status: "active", ApprovedAt: &now, AltText: "صورة خيار نمو الأزرق"},
+		{ID: "growth-red", BusinessID: "business-1", CatalogItemID: "growth", VariantID: &red, MediaID: "asset-red", Status: "active", ApprovedAt: &now, AltText: "صورة خيار نمو الأحمر"},
+	}
+	service, _, _ := photoTestService(nil)
+	service.CatalogMedia = galleryMediaRepo{links: links}
+	captured := []ports.CustomerMediaOption{}
+	service.MediaSelection = photoSelectionFake{ids: []string{"growth-main"}, captured: &captured}
+
+	selected, _, _ := service.selectReplyMedia(context.Background(), "business-1", "conversation-1", "run-1", "أرسل صورة باقة نمو", ports.CapabilityDecision{
+		Capability: ports.CustomerSalesCapabilityRespondWithoutAction,
+		Selected:   []ports.SelectedReference{{ItemID: "growth", VariantID: &blue}},
+	})
+	if len(captured) != 2 {
+		t.Fatalf("expected item-level and selected-variant images only, got %#v", captured)
+	}
+	got := map[string]bool{}
+	for _, option := range captured {
+		got[option.MediaLinkID] = true
+	}
+	if !got["growth-main"] || !got["growth-blue"] || got["growth-red"] {
+		t.Fatalf("wrong image scopes offered to selector: %#v", got)
+	}
+	if len(selected) != 1 || selected[0].ID != "growth-main" || selected[0].MediaID != "asset-main" {
+		t.Fatalf("item-level main image must remain selectable when the item has variants: %#v", selected)
+	}
+}
+
+func TestSelectReplyMediaFallsBackToMainImageWhenSelectedVariantHasNoImage(t *testing.T) {
+	now := time.Now().UTC()
+	blue := "blue"
+	links := []ports.CatalogMediaLink{
+		{ID: "growth-main", BusinessID: "business-1", CatalogItemID: "growth", MediaID: "asset-main", Status: "active", ApprovedAt: &now, IsPrimary: true, AltText: "صورة باقة نمو"},
+	}
+	service, _, _ := photoTestService(nil)
+	service.CatalogMedia = galleryMediaRepo{links: links}
+	captured := []ports.CustomerMediaOption{}
+	service.MediaSelection = photoSelectionFake{ids: []string{"growth-main"}, captured: &captured}
+
+	selected, _, _ := service.selectReplyMedia(context.Background(), "business-1", "conversation-1", "run-2", "أرسل صورة خيار نمو الأزرق", ports.CapabilityDecision{
+		Capability: ports.CustomerSalesCapabilityRespondWithoutAction,
+		Selected:   []ports.SelectedReference{{ItemID: "growth", VariantID: &blue}},
+	})
+	if len(captured) != 1 || captured[0].MediaLinkID != "growth-main" {
+		t.Fatalf("main item image must be offered when selected variant has no gallery: %#v", captured)
+	}
+	if len(selected) != 1 || selected[0].ID != "growth-main" {
+		t.Fatalf("expected main item image fallback, got %#v", selected)
+	}
 }
 
 func TestAutoReplyOneTurnCreatesFourIndividuallyTrackedPhotos(t *testing.T) {

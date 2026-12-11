@@ -43,14 +43,18 @@ func verifiedExecutionStateFrom(value *ports.CustomerSalesContext) customerSales
 	}
 }
 
-// Model-maintained focus is conversational memory; its embedded Summary is
-// never a second authoritative execution record.
+// Conversation references are context only, never retrieval selectors.
+// Do not expose the retired focus/comparison fields to the model: previous
+// references remain available for follow-up resolution, while current-turn
+// product discovery is driven by the full message and catalog evidence.
 func modelConversationStateFrom(value *ports.ConversationStateRecord) *ports.ConversationStateRecord {
 	if value == nil {
 		return nil
 	}
 	copy := *value
 	copy.Summary = ""
+	copy.Focus = nil
+	copy.Comparison = nil
 	return &copy
 }
 

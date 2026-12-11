@@ -160,8 +160,8 @@ func TestAutoReplyContextBuilderGroundsCatalogAgainstPostgres(t *testing.T) {
 	}
 
 	// Locate a target offer that is definitively OUTSIDE the original
-	// first five database rows, then verify focused retrieval uses the exact
-	// record while still hydrating its full 206-offer commercial parent.
+	// first five database rows, then verify full in-context injection still
+	// includes it and preserves every sibling commercial relationship.
 	firstPage, err := NewCatalogRepository(adapter).ListOffers(ctx, businessID, itemID, "active", 5, "")
 	if err != nil {
 		t.Fatalf("load first real offer page: %v", err)
@@ -188,7 +188,7 @@ func TestAutoReplyContextBuilderGroundsCatalogAgainstPostgres(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("focused offer beyond first page was not resolved: %v", err)
+		t.Fatalf("direct in-context catalog injection failed: %v", err)
 	}
 	if len(focused.CatalogEvidence) != 1 || len(focused.OfferEvidence) != 206 || len(focused.VariantEvidence) != 206 {
 		t.Fatalf("focused offer lost siblings: items=%d offers=%d variants=%d",
@@ -202,18 +202,25 @@ func TestAutoReplyContextBuilderGroundsCatalogAgainstPostgres(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("focused commercial offer was missing despite complete context")
+		t.Fatal("commercial offer was missing from complete direct catalog context")
 	}
 	wrongItemID := uuid.NewString()
-	_, mismatchErr := builder.Build(ctx, ports.CustomerSalesContextInput{
-		BusinessID: businessID, ConversationID: conversationID, Text: "تفاصيل العرض",
+	legacySelectorsIgnored, legacyErr := builder.Build(ctx, ports.CustomerSalesContextInput{
+		BusinessID: businessID, ConversationID: conversationID, Text: "أريد الانتقال إلى موضوع آخر",
 		ConversationState: &ports.ConversationStateRecord{
 			BusinessID: businessID, ConversationID: conversationID,
-			Focus: &ports.ConversationFocus{Type: "offer", ID: targetOfferID, ItemID: &wrongItemID},
+			Focus:      &ports.ConversationFocus{Type: "offer", ID: targetOfferID, ItemID: &wrongItemID},
+			Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{targetOfferID, itemID}},
 		},
 	})
-	if mismatchErr == nil {
-		t.Fatal("mismatched item ID was permitted to own a focused offer")
+	if legacyErr != nil {
+		t.Fatalf("legacy focus/comparison must not constrain current catalog retrieval: %v", legacyErr)
+	}
+	if len(legacySelectorsIgnored.CatalogEvidence) != 1 ||
+		len(legacySelectorsIgnored.OfferEvidence) != 206 ||
+		len(legacySelectorsIgnored.VariantEvidence) != 206 {
+		t.Fatalf("legacy conversation selectors narrowed current catalog evidence: items=%d offers=%d variants=%d",
+			len(legacySelectorsIgnored.CatalogEvidence), len(legacySelectorsIgnored.OfferEvidence), len(legacySelectorsIgnored.VariantEvidence))
 	}
 
 	// A same-count, unchanged-timestamp commercial edit must still change the

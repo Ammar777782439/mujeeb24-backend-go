@@ -176,8 +176,8 @@ func (r *ConversationStateRepository) UpsertValidated(ctx context.Context, recor
 	return result, nil
 }
 
-// EnsureSummaryState creates memory state for ordinary conversations that have
-// no selected catalog focus. It never changes an existing state row.
+// EnsureSummaryState creates a memory row for conversations that do not yet
+// have persisted conversational memory. It never changes an existing state row.
 func (r *ConversationStateRepository) EnsureSummaryState(ctx context.Context, businessID, conversationID string) (ports.ConversationStateRecord, error) {
 	if r == nil || r.adapter == nil {
 		return ports.ConversationStateRecord{}, ErrPoolClosed

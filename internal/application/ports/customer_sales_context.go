@@ -78,12 +78,12 @@ type CustomerSalesContext struct {
 	ConversationSummary string
 }
 
+// CustomerSalesStateProposal is optional conversational annotation output.
+// It cannot set a persistent focus or comparison retrieval selector.
 type CustomerSalesStateProposal struct {
-	Focus         *ConversationFocus      `json:"focus,omitempty"`
-	Comparison    *ConversationComparison `json:"comparison,omitempty"`
 	Kind          string                  `json:"kind"`
 	ReferenceText string                  `json:"reference_text,omitempty"`
-	Alternatives  []ConversationFocus     `json:"alternatives,omitempty"`
+	Alternatives  []ConversationReference `json:"alternatives,omitempty"`
 }
 
 type CustomerSalesContextBusiness struct {

@@ -102,8 +102,13 @@ func TestToolDescriptionsAreSemanticAuthorityAndSummaryIsNotExecution(t *testing
 		}
 	}
 	ctx := &ports.CustomerSalesContext{
-		Conversation:        ports.CustomerSalesContextConversation{State: "waiting_customer", Ownership: "ai"},
-		ConversationState:   &ports.ConversationStateRecord{Summary: "تم تحويل المحادثة"},
+		Conversation: ports.CustomerSalesContextConversation{State: "waiting_customer", Ownership: "ai"},
+		ConversationState: &ports.ConversationStateRecord{
+			Focus:      &ports.ConversationFocus{Type: "item", ID: "legacy-focus"},
+			Previous:   []ports.ConversationFocus{{Type: "item", ID: "historical-item"}},
+			Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{"a", "b"}},
+			Summary:    "تم تحويل المحادثة",
+		},
 		ConversationSummary: "تم تحويل المحادثة",
 	}
 	first := customerSalesPromptContextFrom(ctx)
@@ -115,6 +120,13 @@ func TestToolDescriptionsAreSemanticAuthorityAndSummaryIsNotExecution(t *testing
 	if first.ConversationState.Summary != "" || batch.ConversationState.Summary != "" ||
 		first.ConversationSummary != ctx.ConversationSummary || ctx.ConversationState.Summary == "" {
 		t.Fatal("summary is duplicated or lost across model trust boundaries")
+	}
+	if first.ConversationState.Focus != nil || batch.ConversationState.Focus != nil ||
+		first.ConversationState.Comparison != nil || batch.ConversationState.Comparison != nil {
+		t.Fatal("retired focus/comparison selectors leaked into model context")
+	}
+	if len(first.ConversationState.Previous) != 1 || first.ConversationState.Previous[0].ID != "historical-item" {
+		t.Fatal("historical references were not preserved for conversation continuity")
 	}
 	seen := map[string]bool{}
 	for _, tool := range customerSalesTools(ports.CustomerSalesCapabilities(true, true)) {

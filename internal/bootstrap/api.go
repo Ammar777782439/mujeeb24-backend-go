@@ -105,7 +105,7 @@ func newAPIWithExternalAndAuthentication(database *postgres.Adapter, address str
 		log.Printf("[ConversationMedia] stage=api_storage_disabled reason=configuration_unavailable")
 	}
 	if conversationMediaObjects != nil {
-		dependencies.ConversationImageUpload = services.ConversationImageUploadService{
+		dependencies.ConversationAttachmentUpload = services.ConversationAttachmentUploadService{
 			Assets:          postgres.NewConversationMediaIngestionRepository(database),
 			Objects:         conversationMediaObjects,
 			StorageProvider: conversationStorageProvider,
@@ -342,11 +342,17 @@ func newAPIWithExternalAndAuthentication(database *postgres.Adapter, address str
 			Subscriptions: postgres.NewSubscriptionRepository(database),
 		}
 
-		if os.Getenv("CATALOG_MEDIA_ENABLED") == "true" {
+		catalogMediaEnabled := os.Getenv("CATALOG_MEDIA_ENABLED") == "true"
+		mediaSelector, mediaSelectorReady := customerSalesDecision.(ports.CustomerMediaSelectionPort)
+		log.Printf("[CatalogMedia] stage=api_wiring enabled=%t decision_adapter=%T selector_ready=%t",
+			catalogMediaEnabled, customerSalesDecision, mediaSelectorReady)
+		if catalogMediaEnabled {
 			service.CatalogMedia = postgres.NewCatalogMediaRepository(database)
-			if selector, ok := customerSalesDecision.(ports.CustomerMediaSelectionPort); ok {
-				service.MediaSelection = selector
+			if mediaSelectorReady {
+				service.MediaSelection = mediaSelector
 			}
+			log.Printf("[CatalogMedia] stage=api_wiring_complete business_scoped_repository_ready=%t selector_ready=%t",
+				service.CatalogMedia != nil, service.MediaSelection != nil)
 		}
 		service.CatalogBatch.GatewayFXRateYER = service.GatewayFXRateYER
 		autoReply = service

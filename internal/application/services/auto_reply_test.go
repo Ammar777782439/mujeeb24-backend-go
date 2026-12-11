@@ -354,9 +354,9 @@ func (s *stubStateRepository) UpsertValidated(_ context.Context, record ports.Co
 	return record, nil
 }
 
-// End-to-end regression for the blocked greeting: stored focus on Basic +
-// general answer citing both offers and the parent catalog must be enqueued,
-// with the stored focus preserved (NO_REFERENCE changes nothing).
+// End-to-end regression for the blocked greeting: legacy focus on Basic must
+// not block a general answer citing both offers; validated selections become
+// historical references and the old focus/comparison selectors are cleared.
 func TestAutoReplyServiceEnqueuesGeneralAnswerAfterFocus(t *testing.T) {
 	states := &stubStateRepository{record: ports.ConversationStateRecord{
 		BusinessID: "business-1", ConversationID: "conversation-1",
@@ -395,6 +395,12 @@ func TestAutoReplyServiceEnqueuesGeneralAnswerAfterFocus(t *testing.T) {
 	}
 	if !result.Enqueued || outbox.calls != 1 || result.Action != "answer" {
 		t.Fatalf("general answer must be enqueued, got %#v outbox_calls=%d", result, outbox.calls)
+	}
+	if states.saved == nil || states.saved.Focus != nil || states.saved.Comparison != nil {
+		t.Fatalf("legacy focus/comparison selectors were not cleared after validated selection: %#v", states.saved)
+	}
+	if len(states.saved.Previous) != 2 {
+		t.Fatalf("expected both selected items to be retained as history references, got %#v", states.saved.Previous)
 	}
 }
 
@@ -525,5 +531,83 @@ func TestAutoReplyServiceRejectsUnimplementedLeadDraft(t *testing.T) {
 	}
 	if len(convRepo.transitions) != 0 {
 		t.Fatal("unimplemented draft must not change conversation state")
+	}
+}
+
+func TestPersistValidatedProposalStateStoresReferencesWithoutCurrentFocus(t *testing.T) {
+	states := &stubStateRepository{record: ports.ConversationStateRecord{
+		BusinessID:     "business-1",
+		ConversationID: "conversation-1",
+		Focus:          &ports.ConversationFocus{Type: "item", ID: "old-item"},
+		Previous:       []ports.ConversationFocus{{Type: "item", ID: "older-item"}},
+		Comparison:     &ports.ConversationComparison{Type: "selected_set", IDs: []string{"old-item", "older-item"}},
+	}}
+	service := &AutoReplyService{StateRepository: states}
+	variantID := "variant-current"
+	offerID := "offer-current"
+	ctx := &ports.CustomerSalesContext{CatalogEvidence: []ports.CustomerSalesCatalogEvidence{{
+		Reference: "item-current", Name: "الباقة الحالية",
+	}}}
+	proposal := ports.CapabilityDecision{Selected: []ports.SelectedReference{{
+		ItemID: "item-current", VariantID: &variantID, OfferID: &offerID,
+	}}}
+	if err := service.persistValidatedProposalState(context.Background(), &states.record, "business-1", "conversation-1", proposal, ctx); err != nil {
+		t.Fatalf("persistValidatedProposalState: %v", err)
+	}
+	if states.saved == nil {
+		t.Fatal("expected state to be persisted")
+	}
+	if states.saved.Focus != nil || states.saved.Comparison != nil {
+		t.Fatalf("legacy focus/comparison selectors were not cleared: %#v", states.saved)
+	}
+	if len(states.saved.Previous) != 5 {
+		t.Fatalf("expected prior focus, comparison members, existing reference and new selection to be retained, got %#v", states.saved.Previous)
+	}
+	comparisonMembers := 0
+	for _, reference := range states.saved.Previous {
+		if reference.Type == "comparison_member" {
+			comparisonMembers++
+		}
+	}
+	if comparisonMembers != 2 {
+		t.Fatalf("legacy comparison members were not preserved as opaque historical references: %#v", states.saved.Previous)
+	}
+	last := states.saved.Previous[len(states.saved.Previous)-1]
+	if last.Type != "offer" || last.ID != offerID || last.ItemID == nil || *last.ItemID != "item-current" {
+		t.Fatalf("selected offer was not preserved as a historical reference: %#v", last)
+	}
+}
+
+func TestPersistValidatedProposalStateClearsLegacyFocusWithoutNewSelection(t *testing.T) {
+	states := &stubStateRepository{record: ports.ConversationStateRecord{
+		BusinessID:     "business-1",
+		ConversationID: "conversation-1",
+		Focus:          &ports.ConversationFocus{Type: "item", ID: "legacy-item", Name: stringPtr("منتج سابق")},
+		Comparison:     &ports.ConversationComparison{Type: "selected_set", IDs: []string{"legacy-item", "another-item"}},
+	}}
+	service := &AutoReplyService{StateRepository: states}
+	if err := service.persistValidatedProposalState(
+		context.Background(),
+		&states.record,
+		"business-1",
+		"conversation-1",
+		ports.CapabilityDecision{},
+		nil,
+	); err != nil {
+		t.Fatalf("persistValidatedProposalState: %v", err)
+	}
+	if states.saved == nil {
+		t.Fatal("expected legacy state to be migrated")
+	}
+	if states.saved.Focus != nil || states.saved.Comparison != nil {
+		t.Fatalf("legacy selectors remained after a turn without selection: %#v", states.saved)
+	}
+	if len(states.saved.Previous) != 3 {
+		t.Fatalf("legacy focus and comparison references were not retained as history: %#v", states.saved.Previous)
+	}
+	if states.saved.Previous[0].Type != "item" || states.saved.Previous[0].ID != "legacy-item" ||
+		states.saved.Previous[1].Type != "comparison_member" || states.saved.Previous[1].ID != "legacy-item" ||
+		states.saved.Previous[2].Type != "comparison_member" || states.saved.Previous[2].ID != "another-item" {
+		t.Fatalf("legacy state migration produced unexpected historical references: %#v", states.saved.Previous)
 	}
 }

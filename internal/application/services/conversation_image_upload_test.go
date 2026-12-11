@@ -47,6 +47,16 @@ func (f *conversationUploadAssetsFake) CreatePendingIngestion(_ context.Context,
 func (f *conversationUploadAssetsFake) GetAsset(context.Context, string, string) (ports.MediaAsset, error) {
 	return f.asset, nil
 }
+func (f *conversationUploadAssetsFake) MarkMediaReady(_ context.Context, _, _ string, verified ports.VerifiedConversationMedia) (ports.MediaAsset, error) {
+	f.markedCount++
+	f.verified = ports.VerifiedImage{MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256, Width: verified.Width, Height: verified.Height}
+	if f.markErr != nil {
+		return ports.MediaAsset{}, f.markErr
+	}
+	f.asset.Status, f.asset.MimeType, f.asset.SizeBytes = "ready", verified.MimeType, verified.SizeBytes
+	f.asset.SHA256, f.asset.Width, f.asset.Height = verified.SHA256, verified.Width, verified.Height
+	return f.asset, nil
+}
 func (f *conversationUploadAssetsFake) MarkImageReady(_ context.Context, _, _ string, verified ports.VerifiedImage) (ports.MediaAsset, error) {
 	f.markedCount++
 	f.verified = verified
@@ -110,14 +120,14 @@ func uploadTestPNG(t *testing.T) []byte {
 	return output.Bytes()
 }
 
-func uploadTestService(assets *conversationUploadAssetsFake, objects *conversationUploadObjectsFake) ConversationImageUploadService {
-	return ConversationImageUploadService{
+func uploadTestService(assets *conversationUploadAssetsFake, objects *conversationUploadObjectsFake) ConversationAttachmentUploadService {
+	return ConversationAttachmentUploadService{
 		Assets: assets, Objects: objects, StorageProvider: "backblaze",
 		NewID: func() string { return uploadTestAssetID },
 	}
 }
 
-func TestConversationImageUploadPersistsVerifiedConversationAssetToSelectedProvider(t *testing.T) {
+func TestConversationAttachmentUploadPersistsVerifiedConversationAssetToSelectedProvider(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
@@ -146,12 +156,50 @@ func TestConversationImageUploadPersistsVerifiedConversationAssetToSelectedProvi
 	}
 }
 
-func TestConversationImageUploadRejectsInvalidPayloadBeforeCreatingAsset(t *testing.T) {
+func TestConversationAttachmentUploadAcceptsVerifiedPDFAndMP4(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		kind     string
+		fileName string
+		mime     string
+		body     []byte
+	}{
+		{
+			name: "pdf document", kind: "document", fileName: "invoice.pdf",
+			mime: "application/pdf", body: []byte("%PDF-1.7\\nverified-pdf-content"),
+		},
+		{
+			name: "mp4 video", kind: "video", fileName: "clip.mp4",
+			mime: "video/mp4", body: []byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0, 0, 0, 0},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assets := &conversationUploadAssetsFake{}
+			objects := &conversationUploadObjectsFake{}
+			service := uploadTestService(assets, objects)
+			asset, err := service.UploadAttachmentBase64(
+				context.Background(), uploadTestBusinessID,
+				base64.StdEncoding.EncodeToString(tc.body), tc.kind, tc.fileName, nil,
+			)
+			if err != nil {
+				t.Fatalf("UploadAttachmentBase64: %v", err)
+			}
+			if asset.Kind != tc.kind || asset.MimeType != tc.mime || asset.Status != "ready" {
+				t.Fatalf("unexpected verified asset: %#v", asset)
+			}
+			if objects.putMime != tc.mime || !bytes.Equal(objects.body, tc.body) {
+				t.Fatalf("private object metadata mismatch: %#v", objects)
+			}
+		})
+	}
+}
+
+func TestConversationAttachmentUploadRejectsInvalidPayloadBeforeCreatingAsset(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
 
-	_, err := service.UploadBase64(context.Background(), uploadTestBusinessID, base64.StdEncoding.EncodeToString([]byte("not an image")), nil)
+	_, err := service.UploadBase64(context.Background(), uploadTestBusinessID, base64.StdEncoding.EncodeToString([]byte{0x00, 0x01, 0x02, 0x03}), nil)
 	var appErr *appErrors.Error
 	if !errors.As(err, &appErr) || appErr.Code != appErrors.CodeValidation {
 		t.Fatalf("expected validation error, got %v", err)
@@ -161,11 +209,11 @@ func TestConversationImageUploadRejectsInvalidPayloadBeforeCreatingAsset(t *test
 	}
 }
 
-func TestConversationImageUploadRejectsOversizedEncodedPayloadBeforeDecode(t *testing.T) {
+func TestConversationAttachmentUploadRejectsOversizedEncodedPayloadBeforeDecode(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{}
 	service := uploadTestService(assets, objects)
-	encoded := strings.Repeat("A", base64.StdEncoding.EncodedLen(maxConversationImageBytes)+4)
+	encoded := strings.Repeat("A", base64.StdEncoding.EncodedLen(maxConversationMediaBytes)+4)
 
 	_, err := service.UploadBase64(context.Background(), uploadTestBusinessID, encoded, nil)
 	var appErr *appErrors.Error
@@ -177,7 +225,7 @@ func TestConversationImageUploadRejectsOversizedEncodedPayloadBeforeDecode(t *te
 	}
 }
 
-func TestConversationImageUploadMarksAssetRejectedAndCleansPartialObjectOnStorageFailure(t *testing.T) {
+func TestConversationAttachmentUploadMarksAssetRejectedAndCleansPartialObjectOnStorageFailure(t *testing.T) {
 	assets := &conversationUploadAssetsFake{}
 	objects := &conversationUploadObjectsFake{putErr: errors.New("storage unavailable")}
 	service := uploadTestService(assets, objects)
@@ -193,7 +241,7 @@ func TestConversationImageUploadMarksAssetRejectedAndCleansPartialObjectOnStorag
 	}
 }
 
-func TestConversationImageUploadDoesNotDeleteObjectWhenAssetRejectionDidNotSucceed(t *testing.T) {
+func TestConversationAttachmentUploadDoesNotDeleteObjectWhenAssetRejectionDidNotSucceed(t *testing.T) {
 	assets := &conversationUploadAssetsFake{
 		markErr:      errors.New("mark ready query failed"),
 		rejectStatus: "ready",

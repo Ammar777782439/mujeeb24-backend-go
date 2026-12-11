@@ -287,9 +287,12 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 	// Per contract ④ §8, call the AI gateway via the CustomerSalesDecisionPort.
 	log.Printf("[AutoReply] AI_GATEWAY_CALL business=%s conversation=%s run=%s", businessID, conversationID, run.ID)
 	fullCatalogAvailable := s.fullCatalogReady(run)
-	if builtContext != nil && len(builtContext.CatalogEvidence) > 0 && catalogManifestItemCount(builtContext.CatalogManifest) <= len(builtContext.CatalogEvidence) {
-		// When the active catalog is already completely present in context,
-		// do not offer evaluate_full_catalog to avoid redundant multi-turn batch loops.
+	if builtContext != nil && builtContext.CatalogManifest != nil &&
+		catalogManifestItemCount(builtContext.CatalogManifest) == len(builtContext.CatalogEvidence) {
+		// The context builder sets catalog evidence only after a complete page
+		// and manifest-count match. An empty, verified catalog is complete too.
+		// Do not invoke the legacy batch path when there is no additional catalog
+		// data to retrieve.
 		fullCatalogAvailable = false
 	}
 	capabilities := ports.CustomerSalesCapabilities(fullCatalogAvailable, s.Sales != nil && builtContext != nil && builtContext.Sales != nil && builtContext.Sales.Enabled && builtContext.Sales.AllowInteractions)
@@ -334,7 +337,8 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		return commands.AutoReplyResult{Action: "no_action", Enqueued: false}, err
 	}
 	if fullCatalogRequired {
-		if builtContext != nil && len(builtContext.CatalogEvidence) > 0 && catalogManifestItemCount(builtContext.CatalogManifest) <= len(builtContext.CatalogEvidence) {
+		if builtContext != nil && builtContext.CatalogManifest != nil &&
+			catalogManifestItemCount(builtContext.CatalogManifest) == len(builtContext.CatalogEvidence) {
 			log.Printf("[AutoReply] CATALOG_EVAL_BYPASS run=%s reason=catalog_already_in_context items=%d", run.ID, len(builtContext.CatalogEvidence))
 			if proposal.Capability == ports.CustomerSalesCapabilityFullCatalog {
 				proposal.Capability = ports.CustomerSalesCapabilityRespondWithoutAction
@@ -486,6 +490,8 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		var mediaUsage ports.CustomerSalesUsageTelemetry
 		var mediaReply string
 		candidateMedia, mediaReply, mediaUsage = s.selectReplyMedia(ctx, businessID, conversationID, run.ID, command.Text, proposal)
+		log.Printf("[CatalogMedia] stage=resolution_complete business=%s run=%s capability=%s policy=%s candidate_images=%d selection_model_requests=%d",
+			businessID, run.ID, proposal.Capability, effective.PolicyDecision, len(candidateMedia), mediaUsage.ModelRequests)
 		if len(candidateMedia) > 0 && strings.TrimSpace(mediaReply) != "" {
 			// Final wording is generated after the selected photos are known.
 			// This text is a preparation message, never proof of delivery.
@@ -496,6 +502,9 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		out.Usage.OutputTokens += mediaUsage.OutputTokens
 		out.Usage.ModelRequests += mediaUsage.ModelRequests
 		out.LatencyMs += mediaUsage.LatencyMs
+	} else if proposal.Capability == ports.CustomerSalesCapabilityRespondWithoutAction {
+		log.Printf("[CatalogMedia] stage=resolution_skipped business=%s run=%s capability=%s policy=%s reason=policy_not_allowed",
+			businessID, run.ID, proposal.Capability, effective.PolicyDecision)
 	}
 	now := s.now()
 	decisionID := s.id()
@@ -664,17 +673,36 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		// Revalidate each selected image inside the same transaction that
 		// creates outbound obligations. The worker revalidates at dispatch.
 		approvedMedia := make([]ports.CatalogMediaLink, 0, len(candidateMedia))
+		mediaRevalidationRejected := 0
 		if s.CatalogMedia != nil {
 			for _, option := range candidateMedia {
 				fresh, mediaErr := s.CatalogMedia.FindApprovedMediaLink(txCtx, businessID, option.ID)
-				if mediaErr != nil || fresh == nil || fresh.MediaID != option.MediaID ||
-					fresh.CatalogItemID != option.CatalogItemID ||
+				if mediaErr != nil {
+					mediaRevalidationRejected++
+					log.Printf("[CatalogMedia] stage=outbound_revalidation_rejected business=%s run=%s item_id=%s reason=repository_error error_type=%T",
+						businessID, run.ID, option.CatalogItemID, mediaErr)
+					continue
+				}
+				if fresh == nil {
+					mediaRevalidationRejected++
+					log.Printf("[CatalogMedia] stage=outbound_revalidation_rejected business=%s run=%s item_id=%s reason=link_missing",
+						businessID, run.ID, option.CatalogItemID)
+					continue
+				}
+				if fresh.MediaID != option.MediaID || fresh.CatalogItemID != option.CatalogItemID ||
 					!mediaVariantMatches(fresh.VariantID, option.VariantID) {
+					mediaRevalidationRejected++
+					log.Printf("[CatalogMedia] stage=outbound_revalidation_rejected business=%s run=%s item_id=%s reason=link_identity_changed",
+						businessID, run.ID, option.CatalogItemID)
 					continue
 				}
 				approvedMedia = append(approvedMedia, *fresh)
 			}
+		} else if len(candidateMedia) > 0 {
+			mediaRevalidationRejected = len(candidateMedia)
 		}
+		log.Printf("[CatalogMedia] stage=outbound_revalidation_complete business=%s run=%s candidates=%d approved=%d rejected=%d repository_ready=%t",
+			businessID, run.ID, len(candidateMedia), len(approvedMedia), mediaRevalidationRejected, s.CatalogMedia != nil)
 		if len(approvedMedia) > 0 {
 			first := approvedMedia[0]
 			if encoded, encodeErr := EncodeInteractiveContentReference(ports.InteractiveMessage{
@@ -683,9 +711,13 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 				contentReference = encoded
 				contentType = "mixed"
 			} else {
+				log.Printf("[CatalogMedia] stage=outbound_envelope_failed business=%s run=%s reason=encode_error error_type=%T",
+					businessID, run.ID, encodeErr)
 				return encodeErr
 			}
 		}
+		log.Printf("[CatalogMedia] stage=outbound_envelope_ready business=%s run=%s content_type=%s media_attached=%t approved_images=%d",
+			businessID, run.ID, contentType, contentType == "mixed", len(approvedMedia))
 		outbound, outboundErr := s.OutboundRepository.CreatePending(txCtx, ports.OutboundMessageDraft{
 			ID:                      outboundID,
 			BusinessID:              businessID,
@@ -826,10 +858,9 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 			businessID, conversationID, run.ID, decisionID, result.Enqueued, result.OutboundMessageID)
 	}
 
-	// Persist deterministic conversation focus from the validated proposal.
-	// This is especially important after full-catalog evaluation, where the
-	// provider interaction chain is intentionally reset. State is derived only
-	// from validated selected[] IDs; no text inference or semantic rematching.
+	// Persist bounded historical conversation references from the validated
+	// proposal and retire legacy focus/comparison selectors. References are
+	// context only; they never constrain current-turn catalog retrieval.
 	if s.StateRepository != nil {
 		if stateErr := s.persistValidatedProposalState(ctx, loadedState, businessID, conversationID, proposal, builtContext); stateErr != nil {
 			log.Printf("[AutoReply] CONVERSATION_STATE_PERSIST_FAILED business=%s conversation=%s err=%v", businessID, conversationID, stateErr)
@@ -1120,7 +1151,7 @@ func (s *AutoReplyService) persistValidatedProposalState(
 	proposal ports.CapabilityDecision,
 	context *ports.CustomerSalesContext,
 ) error {
-	if s.StateRepository == nil || len(proposal.Selected) == 0 {
+	if s.StateRepository == nil {
 		return nil
 	}
 
@@ -1132,6 +1163,40 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		next = *current
 		next.BusinessID = businessID
 		next.ConversationID = conversationID
+	}
+
+	hadLegacySelector := current != nil && (current.Focus != nil || current.Comparison != nil)
+	if len(proposal.Selected) == 0 && !hadLegacySelector {
+		return nil
+	}
+
+	appendHistoricalReference := func(reference ports.ConversationReference) {
+		if strings.TrimSpace(reference.ID) == "" {
+			return
+		}
+		for _, previous := range next.Previous {
+			if previous.Type == reference.Type && previous.ID == reference.ID {
+				return
+			}
+		}
+		next.Previous = append(next.Previous, reference)
+	}
+
+	// Migrate a legacy focused entity into history before clearing the old
+	// selector. It remains context only and cannot narrow future retrieval.
+	if current != nil && current.Focus != nil {
+		appendHistoricalReference(*current.Focus)
+	}
+	if current != nil && current.Comparison != nil {
+		// Comparison member IDs may identify either items or offers in legacy
+		// rows. Preserve them as opaque historical references; do not guess
+		// their entity type or reuse them as a current comparison target.
+		for _, id := range current.Comparison.IDs {
+			appendHistoricalReference(ports.ConversationReference{
+				Type: "comparison_member",
+				ID:   strings.TrimSpace(id),
+			})
+		}
 	}
 
 	itemName := func(itemID string) *string {
@@ -1147,53 +1212,41 @@ func (s *AutoReplyService) persistValidatedProposalState(
 		return nil
 	}
 
-	if len(proposal.Selected) == 1 {
-		ref := proposal.Selected[0]
-		itemID := ref.ItemID
-		focus := &ports.ConversationFocus{
+	// Store validated selections as bounded historical references. They are
+	// conversational context only; the current request and catalog evidence
+	// determine what the model should answer on the next turn.
+	for _, ref := range proposal.Selected {
+		itemID := strings.TrimSpace(ref.ItemID)
+		if itemID == "" {
+			continue
+		}
+		reference := ports.ConversationReference{
 			Type: "item",
 			ID:   itemID,
 			Name: itemName(itemID),
 		}
 		if ref.VariantID != nil && strings.TrimSpace(*ref.VariantID) != "" {
 			variantID := strings.TrimSpace(*ref.VariantID)
-			focus.Type = "variant"
-			focus.ID = variantID
-			focus.ItemID = &itemID
+			reference.Type = "variant"
+			reference.ID = variantID
+			reference.ItemID = &itemID
 		}
 		if ref.OfferID != nil && strings.TrimSpace(*ref.OfferID) != "" {
 			offerID := strings.TrimSpace(*ref.OfferID)
-			focus.Type = "offer"
-			focus.ID = offerID
-			focus.ItemID = &itemID
+			reference.Type = "offer"
+			reference.ID = offerID
+			reference.ItemID = &itemID
 		}
-		if next.Focus != nil && (next.Focus.Type != focus.Type || next.Focus.ID != focus.ID) {
-			next.Previous = append(next.Previous, *next.Focus)
-			if len(next.Previous) > 8 {
-				next.Previous = append([]ports.ConversationFocus(nil), next.Previous[len(next.Previous)-8:]...)
-			}
-		}
-		next.Focus = focus
-		next.Comparison = nil
-	} else {
-		ids := make([]string, 0, len(proposal.Selected))
-		seen := make(map[string]struct{}, len(proposal.Selected))
-		for _, ref := range proposal.Selected {
-			id := ref.ItemID
-			if ref.OfferID != nil && strings.TrimSpace(*ref.OfferID) != "" {
-				id = strings.TrimSpace(*ref.OfferID)
-			}
-			if _, ok := seen[id]; ok || strings.TrimSpace(id) == "" {
-				continue
-			}
-			seen[id] = struct{}{}
-			ids = append(ids, id)
-		}
-		if len(ids) >= 2 {
-			next.Comparison = &ports.ConversationComparison{Type: "selected_set", IDs: ids}
-			next.Focus = nil
-		}
+		appendHistoricalReference(reference)
 	}
+	if len(next.Previous) > 8 {
+		next.Previous = append([]ports.ConversationReference(nil), next.Previous[len(next.Previous)-8:]...)
+	}
+
+	// Retire legacy selectors on every completed turn, even when the model
+	// selected no catalog entity. Preserve the original message history.
+	next.Focus = nil
+	next.Comparison = nil
 
 	_, err := s.StateRepository.UpsertValidated(ctx, next)
 	return err

@@ -5,7 +5,9 @@ import (
 	"time"
 )
 
-type ConversationFocus struct {
+// ConversationReference is a historical entity reference used to resolve
+// follow-up language. It is not a current product selection or retrieval key.
+type ConversationReference struct {
 	Type      string  `json:"type"`
 	ID        string  `json:"id"`
 	CatalogID *string `json:"catalog_id,omitempty"`
@@ -13,12 +15,16 @@ type ConversationFocus struct {
 	Name      *string `json:"name,omitempty"`
 }
 
+// ConversationFocus is retained only to decode legacy focus JSON from older
+// conversation_state rows. New code must use ConversationReference.
+type ConversationFocus = ConversationReference
+
 type ConversationStateRecord struct {
 	BusinessID     string
 	ConversationID string
-	Focus          *ConversationFocus
-	Previous       []ConversationFocus
-	Comparison     *ConversationComparison
+	Focus          *ConversationReference  `json:"-"`
+	Previous       []ConversationReference `json:"previous,omitempty"`
+	Comparison     *ConversationComparison `json:"-"`
 	Preferences    []StatePreference
 	Constraints    []StateConstraint
 	Pending        []StatePending
@@ -65,7 +71,7 @@ type StatePending struct {
 // background summarizers overwriting newer conversational memory.
 type ConversationSummaryCheckpointRepository interface {
 	// EnsureSummaryState is an idempotent insert-only creation for conversations
-	// that have no catalog focus yet; it cannot overwrite another writer.
+	// that do not yet have a persisted memory row; it cannot overwrite another writer.
 	EnsureSummaryState(ctx context.Context, businessID, conversationID string) (ConversationStateRecord, error)
 	SaveSummaryIfVersion(ctx context.Context, businessID, conversationID string, expectedVersion int64, summary, lastMessageID string, coveredInbound int) (bool, error)
 }

@@ -208,44 +208,30 @@ func (b AutoReplyContextBuilder) Build(ctx context.Context, input ports.Customer
 		context.CatalogManifest = &manifest
 	}
 
-	mode, focus, comparison := resolveRetrievalMode(input.ConversationState)
-	switch mode {
-	case retrievalScopedOffer, retrievalScopedItem, retrievalScopedCatalog, retrievalScopedVariant:
-		scopedItems, scopedOffers, scopedVariants, err := b.retrieveScoped(ctx, input.BusinessID, focus, comparison, now)
-		if err != nil {
-			// Invalid/stale focus is not validated truth: fall through to broader.
-			if !isScopedNotFound(err) {
-				return ports.CustomerSalesContext{}, err
-			}
-		} else {
-			context.CatalogEvidence = scopedItems
-			context.OfferEvidence = scopedOffers
-			context.VariantEvidence = scopedVariants
-			return b.finalizeContext(ctx, context, input, now)
-		}
-	case retrievalScopedComparison:
-		scopedItems, scopedOffers, scopedVariants, err := b.retrieveComparison(ctx, input.BusinessID, comparison, now)
-		if err != nil {
-			if !isScopedNotFound(err) {
-				return ports.CustomerSalesContext{}, err
-			}
-		} else {
-			context.CatalogEvidence = scopedItems
-			context.OfferEvidence = scopedOffers
-			context.VariantEvidence = scopedVariants
-			return b.finalizeContext(ctx, context, input, now)
-		}
-	}
-	// Direct In-Context Catalog Injection:
-	// For discovery or questions without an entity focus, load the merchant's active catalog
-	// projection directly into context (up to 100 items) so the model can evaluate products on Turn 1.
-	if len(context.CatalogEvidence) == 0 && b.CatalogAI != nil {
+	// Conversation continuity is evidence for language understanding, never a retrieval lock.
+	// The current message plus recent messages/summary are supplied above; previous entity
+	// references remain conversational context but cannot suppress discovery of another item.
+	// For catalogs that fit the direct evidence window, expose the complete active projection
+	// on every turn. Never expose a truncated prefix as if it were the complete catalog.
+	if b.CatalogAI != nil {
 		const directCatalogLimit = 100
 		page, err := b.CatalogAI.ListProjectionPage(ctx, ports.CatalogAIProjectionRequest{
 			BusinessID: input.BusinessID,
 			Limit:      directCatalogLimit,
 		})
-		if err == nil && len(page.Items) > 0 {
+		if err != nil {
+			return ports.CustomerSalesContext{}, err
+		}
+		if page.HasMore {
+			log.Printf("[AIContext] DIRECT_CATALOG_SKIPPED business=%s limit=%d reason=catalog_exceeds_direct_window", input.BusinessID, directCatalogLimit)
+		} else {
+			if context.CatalogManifest == nil {
+				return ports.CustomerSalesContext{}, errors.New("direct catalog page cannot be verified without an active catalog manifest")
+			}
+			if context.CatalogManifest.TotalActiveItems != len(page.Items) {
+				return ports.CustomerSalesContext{}, errors.New("direct catalog projection item count does not match the active catalog manifest")
+			}
+			log.Printf("[AIContext] DIRECT_CATALOG_READY business=%s items=%d complete=true", input.BusinessID, len(page.Items))
 			for _, bundle := range page.Items {
 				context.CatalogEvidence = append(context.CatalogEvidence, catalogItemEvidence(bundle.Item, now))
 				for _, v := range bundle.Variants {
