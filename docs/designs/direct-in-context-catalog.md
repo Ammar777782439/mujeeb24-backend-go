@@ -300,7 +300,7 @@ This guarantees that an outbound message is **always** committed to `outbox_entr
 
 The persisted conversation state and recent message history exist to preserve conversational continuity. A previously selected item, offer, variant, or comparison must not pin later turns to that entity or prevent the model from discovering another entity.
 
-The context builder therefore does not use `ConversationState.Focus` or `ConversationState.Comparison` to short-circuit catalog retrieval. It supplies conversation summary and recent messages as context, while catalog evidence is resolved independently under the authenticated business scope.
+The context builder therefore does not use `ConversationState.Focus` or `ConversationState.Comparison` to short-circuit catalog retrieval. The model-facing context also omits these legacy selector fields; only bounded historical references remain. It supplies conversation summary and recent messages as context, while catalog evidence is resolved independently under the authenticated business scope.
 
 This is a deliberate distinction:
 
@@ -308,7 +308,7 @@ This is a deliberate distinction:
 - **Current-turn evidence:** the catalog facts exposed for the current request.
 - **Tenant boundary:** always enforced by Mujeeb using the current business ID; never delegated to the model.
 
-The old persisted `focus`, `previous`, and `comparison` fields are retained for backward-compatible state reads during this change. They are no longer authoritative retrieval selectors. This amendment does not delete conversation history, summary checkpoints, preferences, constraints, or pending information.
+The old persisted `focus`, `previous`, and `comparison` columns are retained for backward-compatible state reads during rollout. They are no longer authoritative retrieval selectors and are hidden from model JSON. On every successfully completed turn, the application migrates a legacy focus into the bounded historical-reference list where possible, then clears legacy focus/comparison selectors—even when the model selected no catalog entity. This amendment does not delete original messages, summary checkpoints, preferences, constraints, or pending information.
 
 ### Complete direct injection versus token batching
 
