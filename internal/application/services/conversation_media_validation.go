@@ -28,9 +28,10 @@ func verifyConversationMedia(data []byte, declaredKind, fileName string) (ports.
 	if kind == "" {
 		return ports.VerifiedConversationMedia{}, "", errors.New("conversation media format is not supported")
 	}
-	if declaredKind != "" && declaredKind != kind && !(declaredKind == "file" && kind == "document") {
+	if declaredKind != "" && !conversationMediaKindMatches(mimeType, declaredKind) {
 		return ports.VerifiedConversationMedia{}, "", errors.New("declared attachment kind does not match the verified content")
 	}
+	if declaredKind != "" { kind = declaredKind }
 	var width, height int
 	if strings.HasPrefix(mimeType, "image/") {
 		config, _, err := image.DecodeConfig(bytes.NewReader(data))
@@ -45,7 +46,7 @@ func verifyConversationMedia(data []byte, declaredKind, fileName string) (ports.
 	}
 	digest := sha256.Sum256(data)
 	return ports.VerifiedConversationMedia{
-		MimeType: mimeType, SizeBytes: int64(len(data)), SHA256: digest[:],
+		Kind: kind, MimeType: mimeType, SizeBytes: int64(len(data)), SHA256: digest[:],
 		Width: width, Height: height,
 	}, kind, nil
 }
@@ -161,4 +162,11 @@ func validConversationAttachmentKind(kind string) bool {
 	default:
 		return false
 	}
+}
+
+func conversationMediaKindMatches(mimeType, kind string) bool {
+	if !validConversationAttachmentKind(kind) { return false }
+	actual := conversationMediaKindForMIME(mimeType)
+	if kind == "file" { return actual != "" }
+	return actual == kind
 }
