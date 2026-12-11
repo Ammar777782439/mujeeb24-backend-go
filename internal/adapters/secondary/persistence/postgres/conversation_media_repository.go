@@ -96,15 +96,9 @@ func (r *ConversationMediaIngestionRepository) GetAsset(ctx context.Context, bus
 	return asset, nil
 }
 
-func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Context, businessID, mediaAssetID string, verified ports.VerifiedImage) (ports.MediaAsset, error) {
-	if verified.MimeType != "image/jpeg" && verified.MimeType != "image/png" && verified.MimeType != "image/webp" {
-		return ports.MediaAsset{}, invalidRepositoryInput("conversation_media.mark_ready", "unsupported verified image MIME type")
-	}
-	if verified.SizeBytes < 1 || verified.SizeBytes > 10*1024*1024 ||
-		len(verified.SHA256) != 32 || verified.Width < 1 || verified.Height < 1 ||
-		verified.Width > 12000 || verified.Height > 12000 ||
-		int64(verified.Width)*int64(verified.Height) > 16_000_000 {
-		return ports.MediaAsset{}, invalidRepositoryInput("conversation_media.mark_ready", "verified image metadata is outside accepted bounds")
+func (r *ConversationMediaIngestionRepository) MarkMediaReady(ctx context.Context, businessID, mediaAssetID string, verified ports.VerifiedConversationMedia) (ports.MediaAsset, error) {
+	if !validConversationMediaMetadata(verified) {
+		return ports.MediaAsset{}, invalidRepositoryInput("conversation_media.mark_ready", "verified conversation media metadata is outside accepted bounds")
 	}
 	db, err := r.executor(ctx)
 	if err != nil {
@@ -114,12 +108,13 @@ func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Contex
 	err = db.QueryRow(ctx, `
 		UPDATE media_assets
 		SET status = 'ready', mime_type = $3, size_bytes = $4, sha256 = $5,
-		    width = $6, height = $7, updated_at = now()
+		    width = NULLIF($6, 0), height = NULLIF($7, 0), updated_at = now()
 		WHERE business_id = $1::uuid AND id = $2::uuid
 		  AND purpose = 'conversation_attachment'
-		  AND media_kind = 'image' AND status = 'pending_ingestion'
+		  AND media_kind IN ('image', 'video', 'audio', 'document', 'file')
+		  AND status = 'pending_ingestion'
 		RETURNING id::text, business_id::text, purpose, media_kind, storage_provider,
-		          storage_key, mime_type, size_bytes, sha256, width, height,
+		          storage_key, mime_type, size_bytes, sha256, COALESCE(width,0), COALESCE(height,0),
 		          status, upload_expires_at, deleted_at, created_at, updated_at
 	`, businessID, mediaAssetID, verified.MimeType, verified.SizeBytes, verified.SHA256, verified.Width, verified.Height).Scan(
 		&asset.ID, &asset.BusinessID, &asset.Purpose, &asset.Kind, &asset.StorageProvider,
@@ -131,6 +126,36 @@ func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Contex
 		return ports.MediaAsset{}, classifyRepositoryWriteError("conversation_media.mark_ready", err)
 	}
 	return asset, nil
+}
+
+// MarkImageReady remains as a source-compatible adapter for existing migration
+// and integration fixtures. New conversation flows use MarkMediaReady.
+func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Context, businessID, mediaAssetID string, verified ports.VerifiedImage) (ports.MediaAsset, error) {
+	return r.MarkMediaReady(ctx, businessID, mediaAssetID, ports.VerifiedConversationMedia{
+		MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256,
+		Width: verified.Width, Height: verified.Height,
+	})
+}
+
+func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool {
+	if media.SizeBytes < 1 || media.SizeBytes > 25*1024*1024 || len(media.SHA256) != 32 {
+		return false
+	}
+	switch media.MimeType {
+	case "image/jpeg", "image/png":
+		return media.Width > 0 && media.Height > 0 && media.Width <= 12000 && media.Height <= 12000 &&
+			int64(media.Width)*int64(media.Height) <= 16_000_000
+	case "video/mp4", "video/quicktime", "video/webm",
+		"audio/mpeg", "audio/wav", "audio/ogg",
+		"application/pdf", "application/msword",
+		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+		"text/plain", "application/rtf", "application/zip":
+		return media.Width == 0 && media.Height == 0
+	default:
+		return false
+	}
 }
 
 func (r *ConversationMediaIngestionRepository) MarkIngestionRejected(ctx context.Context, businessID, mediaAssetID string) (ports.MediaAsset, error) {
@@ -158,6 +183,15 @@ func (r *ConversationMediaIngestionRepository) MarkIngestionRejected(ctx context
 }
 
 var _ ports.ConversationMediaIngestionRepository = (*ConversationMediaIngestionRepository)(nil)
+
+func validConversationAttachmentKind(kind string) bool {
+	switch kind {
+	case "image", "video", "audio", "document", "file":
+		return true
+	default:
+		return false
+	}
+}
 
 type MessageAttachmentRepository struct {
 	adapter *Adapter
@@ -226,9 +260,9 @@ func (r *MessageAttachmentRepository) Create(ctx context.Context, draft ports.Me
 func (r *MessageAttachmentRepository) CreateReadyOutbound(ctx context.Context, draft ports.MessageAttachmentDraft) (ports.MessageAttachmentRecord, error) {
 	if strings.TrimSpace(draft.ID) == "" || strings.TrimSpace(draft.BusinessID) == "" ||
 		strings.TrimSpace(draft.CommunicationMessageID) == "" || strings.TrimSpace(draft.MediaAssetID) == "" ||
-		draft.Kind != "image" || draft.SortOrder < 0 || draft.CreatedAt.IsZero() ||
+		(!validConversationAttachmentKind(draft.Kind)) || draft.SortOrder < 0 || draft.CreatedAt.IsZero() ||
 		strings.TrimSpace(draft.Caption) != "" || draft.SourceProviderMediaRef != nil {
-		return ports.MessageAttachmentRecord{}, invalidRepositoryInput("message_attachment.create_ready_outbound", "ready image, tenant, message, asset and timestamp are required")
+		return ports.MessageAttachmentRecord{}, invalidRepositoryInput("message_attachment.create_ready_outbound", "ready attachment, tenant, message, asset and timestamp are required")
 	}
 	db, err := r.executor(ctx)
 	if err != nil {
@@ -247,7 +281,7 @@ func (r *MessageAttachmentRepository) CreateReadyOutbound(ctx context.Context, d
 			  AND cm.outbound_message_id IS NOT NULL
 			  AND a.id = $4::uuid
 			  AND a.purpose = 'conversation_attachment'
-			  AND a.media_kind = 'image' AND a.status = 'ready' AND a.deleted_at IS NULL
+			  AND a.media_kind = $5 AND a.status = 'ready' AND a.deleted_at IS NULL
 			RETURNING id, business_id, communication_message_id, media_asset_id,
 			          kind, caption, sort_order, status, created_at, updated_at
 		)
@@ -256,7 +290,7 @@ func (r *MessageAttachmentRepository) CreateReadyOutbound(ctx context.Context, d
 		       c.created_at, c.updated_at, COALESCE(a.mime_type,''), COALESCE(a.size_bytes,0)
 		FROM created c
 		JOIN media_assets a ON a.business_id = c.business_id AND a.id = c.media_asset_id
-	`, draft.ID, draft.BusinessID, draft.CommunicationMessageID, draft.MediaAssetID, draft.SortOrder, draft.CreatedAt)
+	`, draft.ID, draft.BusinessID, draft.CommunicationMessageID, draft.MediaAssetID, draft.Kind, draft.SortOrder, draft.CreatedAt)
 	return scanMessageAttachment(row, "message_attachment.create_ready_outbound", true)
 }
 
