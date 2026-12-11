@@ -604,7 +604,7 @@ func TestClientSendsMessageAndMapsDeliveryStatus(t *testing.T) {
 	defer server.Close()
 	client := NewClient(Config{BaseURL: server.URL, APIKey: "sapi_key_test", HTTPClient: server.Client()})
 	result, err := client.SendMessage(httptest.NewRequest(http.MethodPost, "/", nil).Context(), ports.SendMessageCommand{
-		ProviderAccountID: "acc_1", ProviderConversationID: "conv_1",
+		ProviderAccountID: "acc_1", ProviderConversationID: "conv_1", Channel: "facebook",
 		Text: "hello", IdempotencyKey: "outbound_1",
 		Attachments: []ports.OutboundAttachment{{Type: "image", URL: "https://cdn.example.com/image.jpg"}},
 	})
@@ -636,7 +636,7 @@ func TestClientSendsImageOnlyMessage(t *testing.T) {
 
 	client := NewClient(Config{BaseURL: server.URL, APIKey: "sapi_key_test", HTTPClient: server.Client()})
 	_, err := client.SendMessage(httptest.NewRequest(http.MethodPost, "/", nil).Context(), ports.SendMessageCommand{
-		ProviderAccountID: "acc_1", ProviderConversationID: "conv_1",
+		ProviderAccountID: "acc_1", ProviderConversationID: "conv_1", Channel: "whatsapp",
 		IdempotencyKey: "image-only-1",
 		Attachments:    []ports.OutboundAttachment{{Type: "image", URL: "https://cdn.example.com/image.png"}},
 	})

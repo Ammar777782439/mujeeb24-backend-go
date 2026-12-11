@@ -24,7 +24,7 @@ func TestEveryMerchantBusinessOperationHasPermission(t *testing.T) {
 		"requestHumanReview", "resendTeamInvitation", "revokeTeamInvitation", "revokeTeamMember", "sendCannedReply",
 		"submitTransactionReview", "updateAutomationRule", "updateBusinessPolicy", "updateBusinessProfile",
 		"updateCannedReply", "updateCatalog", "updateCatalogItem", "updateConversation", "updateConversationLabels",
-		"updateCustomer", "updateLead", "updateOffer", "uploadConversationImage", "updateTeamMemberAccess", "updateTeamMemberRole",
+		"updateCustomer", "updateLead", "updateOffer", "uploadConversationAttachment", "updateTeamMemberAccess", "updateTeamMemberRole",
 		"updateTransactionDraft", "updateVariant",
 	}
 	for _, operation := range operations {

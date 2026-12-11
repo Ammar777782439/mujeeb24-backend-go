@@ -27,7 +27,7 @@ type PlatformAccessChecker interface {
 type Dependencies struct {
 	CatalogMediaService              services.CatalogMediaService
 	CatalogImageUpload               services.CatalogImageUploadService
-	ConversationImageUpload          services.ConversationImageUploadService
+	ConversationAttachmentUpload     services.ConversationAttachmentUploadService
 	SalesAdmin                       ports.SalesAdminPort
 	Scope                            ScopeProvider
 	PlatformAccess                   PlatformAccessChecker
@@ -388,6 +388,7 @@ func singleMessage(v commands.MessageView) *contract.Single[contract.Message] {
 		out.Body.Data.Attachments = append(out.Body.Data.Attachments, contract.MessageAttachment{
 			AttachmentID: attachmentID, Type: attachment.Type, MediaID: contract.UUID(attachment.MediaID),
 			Caption: attachment.Caption, Status: attachment.Status,
+			MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes, PreviewPath: attachment.PreviewPath,
 		})
 	}
 	return out

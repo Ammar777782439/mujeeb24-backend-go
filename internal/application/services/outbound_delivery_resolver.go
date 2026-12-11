@@ -101,7 +101,7 @@ func (r MujeebOutboundDeliveryResolver) Resolve(ctx context.Context, businessID,
 			if attachment.BusinessID != businessID || attachment.OutboundMessageID != outboundMessageID ||
 				attachment.Status != "ready" || attachment.AssetPurpose != "conversation_attachment" ||
 				attachment.AssetStatus != "ready" || attachment.AssetDeleted ||
-				attachment.Kind != "image" || (attachment.MimeType != "image/jpeg" && attachment.MimeType != "image/png") ||
+				!conversationMediaKindMatches(attachment.MimeType, attachment.Kind) || !conversationAttachmentAllowed(connection.Channel, attachment.Kind) ||
 				strings.TrimSpace(attachment.StorageProvider) == "" || strings.TrimSpace(attachment.StorageKey) == "" ||
 				r.Capabilities == nil || r.ConversationMediaObjects == nil || len(delivery.Attachments) != 0 {
 				log.Printf("[ConversationMedia] stage=dispatch_rejected business=%s outbound=%s reason=attachment_or_capability_unavailable", businessID, outboundMessageID)
@@ -120,7 +120,7 @@ func (r MujeebOutboundDeliveryResolver) Resolve(ctx context.Context, businessID,
 				log.Printf("[ConversationMedia] stage=dispatch_rejected business=%s outbound=%s reason=private_media_unavailable", businessID, outboundMessageID)
 				return ports.OutboundDelivery{}, ErrRequiredConversationMediaUnavailable
 			}
-			delivery.Attachments = append(delivery.Attachments, ports.OutboundAttachment{Type: "image", URL: mediaURL})
+			delivery.Attachments = append(delivery.Attachments, ports.OutboundAttachment{Type: attachment.Kind, URL: mediaURL})
 		}
 	}
 	return delivery, nil

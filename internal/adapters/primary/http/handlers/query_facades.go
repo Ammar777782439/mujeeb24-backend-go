@@ -559,6 +559,7 @@ func messageList(v commands.ListResult[commands.MessageView], businessID string)
 				projected := contract.MessageAttachment{
 					AttachmentID: &attachmentID, Type: attachment.Type,
 					MediaID: contract.UUID(attachment.MediaID), Caption: attachment.Caption, Status: attachment.Status,
+					MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes,
 				}
 				if attachment.Status == "ready" {
 					projected.PreviewPath = "/api/v1/businesses/" + businessID +

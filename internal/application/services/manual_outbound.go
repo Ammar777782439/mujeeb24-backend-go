@@ -41,7 +41,7 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 		return commands.MessageResult{}, appErrors.New(appErrors.CodeValidation, "Idempotency-Key is required")
 	}
 	if len(command.AttachmentMediaIDs) > 1 {
-		return commands.MessageResult{}, appErrors.New(appErrors.CodeValidation, "at most one image attachment is currently supported")
+		return commands.MessageResult{}, appErrors.New(appErrors.CodeValidation, "at most one attachment is currently supported by the provider transport")
 	}
 	mediaIDs := make([]string, 0, len(command.AttachmentMediaIDs))
 	seen := make(map[string]struct{}, len(command.AttachmentMediaIDs))
@@ -124,8 +124,8 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 					return appErrors.New(appErrors.CodeConflict, "selected conversation media asset is not ready for outbound use")
 				}
 				mime := strings.ToLower(strings.TrimSpace(asset.MimeType))
-				if asset.Kind != "image" || (mime != "image/jpeg" && mime != "image/png") {
-					return appErrors.New(appErrors.CodeValidation, "only verified JPEG and PNG images are currently supported")
+				if !conversationMediaKindMatches(mime, asset.Kind) || !conversationAttachmentAllowed(connection.Channel, asset.Kind) {
+					return appErrors.New(appErrors.CodeValidation, "attachment type is not supported by this channel or does not match verified media")
 				}
 				if strings.TrimSpace(asset.StorageProvider) == "" || strings.TrimSpace(asset.StorageKey) == "" {
 					return appErrors.New(appErrors.CodeInvalidState, "conversation media storage reference is incomplete")
@@ -138,7 +138,10 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 		contentType := "text"
 		if len(validatedAssets) > 0 {
 			if text == "" {
-				contentType = "image"
+				contentType = validatedAssets[0].Kind
+				if contentType == "document" || contentType == "file" {
+					contentType = "file"
+				}
 			} else {
 				contentType = "mixed"
 			}
@@ -175,7 +178,7 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 		for sortOrder, asset := range validatedAssets {
 			attachment, attachmentErr := s.Attachments.CreateReadyOutbound(txCtx, ports.MessageAttachmentDraft{
 				ID: newID(), BusinessID: businessID, CommunicationMessageID: recordedMessage.ID,
-				MediaAssetID: asset.ID, Kind: "image", SortOrder: sortOrder, CreatedAt: now,
+				MediaAssetID: asset.ID, Kind: asset.Kind, SortOrder: sortOrder, CreatedAt: now,
 			})
 			if attachmentErr != nil {
 				return mapAIRepositoryError(attachmentErr)
@@ -206,6 +209,9 @@ func (s ManualOutboundMessageService) Handle(ctx context.Context, command comman
 			result.Message.Attachments = append(result.Message.Attachments, commands.MessageAttachmentView{
 				AttachmentID: attachment.ID, Type: attachment.Kind, MediaID: attachment.MediaAssetID,
 				Caption: attachment.Caption, Status: attachment.Status,
+				MimeType: attachment.MimeType, SizeBytes: attachment.SizeBytes,
+				PreviewPath: "/api/v1/businesses/" + string(businessID) + "/conversations/" + conversationID +
+					"/messages/" + recordedMessage.ID + "/attachments/" + attachment.ID + "/read-url",
 			})
 		}
 		return nil

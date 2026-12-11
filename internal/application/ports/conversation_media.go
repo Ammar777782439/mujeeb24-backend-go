@@ -42,13 +42,24 @@ type PendingConversationMediaAsset struct {
 	CreatedBy       *string
 }
 
+// VerifiedConversationMedia contains server-derived metadata for any supported
+// conversation attachment. Dimensions are populated only for raster images.
+type VerifiedConversationMedia struct {
+	Kind      string
+	MimeType  string
+	SizeBytes int64
+	SHA256    []byte
+	Width     int
+	Height    int
+}
+
 // ConversationMediaIngestionRepository owns lifecycle changes for media
 // ingested from a provider. Object-storage/network I/O is never performed by
 // this repository.
 type ConversationMediaIngestionRepository interface {
 	CreatePendingIngestion(ctx context.Context, draft PendingConversationMediaAsset) (MediaAsset, error)
 	GetAsset(ctx context.Context, businessID, mediaAssetID string) (MediaAsset, error)
-	MarkImageReady(ctx context.Context, businessID, mediaAssetID string, verified VerifiedImage) (MediaAsset, error)
+	MarkMediaReady(ctx context.Context, businessID, mediaAssetID string, verified VerifiedConversationMedia) (MediaAsset, error)
 	MarkIngestionRejected(ctx context.Context, businessID, mediaAssetID string) (MediaAsset, error)
 }
 

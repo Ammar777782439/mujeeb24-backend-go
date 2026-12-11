@@ -105,7 +105,7 @@ func newAPIWithExternalAndAuthentication(database *postgres.Adapter, address str
 		log.Printf("[ConversationMedia] stage=api_storage_disabled reason=configuration_unavailable")
 	}
 	if conversationMediaObjects != nil {
-		dependencies.ConversationImageUpload = services.ConversationImageUploadService{
+		dependencies.ConversationAttachmentUpload = services.ConversationAttachmentUploadService{
 			Assets:          postgres.NewConversationMediaIngestionRepository(database),
 			Objects:         conversationMediaObjects,
 			StorageProvider: conversationStorageProvider,

@@ -72,8 +72,8 @@ func TestBuildAPIGeneratesCompleteDashboardContract(t *testing.T) {
 	if !bytes.Contains(document, []byte("operationId: getCatalogMediaPreview")) {
 		t.Fatal("authenticated catalog preview operation missing")
 	}
-	if !bytes.Contains(document, []byte("operationId: uploadConversationImage")) {
-		t.Fatal("authenticated conversation image upload operation missing")
+	if !bytes.Contains(document, []byte("operationId: uploadConversationAttachment")) {
+		t.Fatal("authenticated conversation attachment upload operation missing")
 	}
 	for _, op := range []string{"listSalesWorkflows", "getSalesWorkflow", "reviewSalesWorkflow", "listSalesRequirements", "createSalesRequirement"} {
 		if !bytes.Contains(document, []byte("operationId: "+op)) {
