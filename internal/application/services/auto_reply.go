@@ -337,7 +337,8 @@ func (s AutoReplyService) Handle(ctx context.Context, command commands.AutoReply
 		return commands.AutoReplyResult{Action: "no_action", Enqueued: false}, err
 	}
 	if fullCatalogRequired {
-		if builtContext != nil && len(builtContext.CatalogEvidence) > 0 && catalogManifestItemCount(builtContext.CatalogManifest) <= len(builtContext.CatalogEvidence) {
+		if builtContext != nil && builtContext.CatalogManifest != nil &&
+			catalogManifestItemCount(builtContext.CatalogManifest) == len(builtContext.CatalogEvidence) {
 			log.Printf("[AutoReply] CATALOG_EVAL_BYPASS run=%s reason=catalog_already_in_context items=%d", run.ID, len(builtContext.CatalogEvidence))
 			if proposal.Capability == ports.CustomerSalesCapabilityFullCatalog {
 				proposal.Capability = ports.CustomerSalesCapabilityRespondWithoutAction
