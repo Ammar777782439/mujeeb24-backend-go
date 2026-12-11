@@ -20,7 +20,7 @@ func (s *Server) dispatchConversationMediaUpload(ctx context.Context, operationI
 	if err != nil {
 		return mapApplicationError(err), true
 	}
-	if s.deps.ConversationImageUpload.Assets == nil || s.deps.ConversationImageUpload.Objects == nil {
+	if s.deps.ConversationAttachmentUpload.Assets == nil || s.deps.ConversationAttachmentUpload.Objects == nil {
 		return mapApplicationError(appErrors.NotImplemented()), true
 	}
 	var createdBy *string
@@ -28,7 +28,7 @@ func (s *Server) dispatchConversationMediaUpload(ctx context.Context, operationI
 		principalID := string(actor.PrincipalID)
 		createdBy = &principalID
 	}
-	asset, err := s.deps.ConversationImageUpload.UploadAttachmentBase64(ctx, string(commands.BusinessID(actor.BusinessID)), in.Body.DataBase64, in.Body.Kind, in.Body.FileName, createdBy)
+	asset, err := s.deps.ConversationAttachmentUpload.UploadAttachmentBase64(ctx, string(commands.BusinessID(actor.BusinessID)), in.Body.DataBase64, in.Body.Kind, in.Body.FileName, createdBy)
 	if err != nil {
 		return mapApplicationError(err), true
 	}
