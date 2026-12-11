@@ -167,4 +167,3 @@ func (p *ConversationMediaIngestionProcessor) reject(ctx context.Context, item p
 	_, err := p.Attachments.MarkFailed(ctx, item.BusinessID, item.AttachmentID)
 	return err
 }
-
