@@ -318,3 +318,25 @@ func TestAutoReplyContextBuilderNeverTreatsTruncatedCatalogPageAsCompleteEvidenc
 		t.Fatalf("truncated catalog prefix was exposed as complete evidence: %#v", built.CatalogEvidence)
 	}
 }
+
+func TestAutoReplyContextBuilderRejectsManifestProjectionCountMismatch(t *testing.T) {
+	builder := NewAutoReplyContextBuilder(
+		contextBusinessRepository{record: ports.BusinessRecord{ID: "business-1"}},
+		contextConversationRepository{record: ports.ConversationRecord{ID: "conversation-1", BusinessID: "business-1", CustomerID: "customer-1"}},
+		contextCustomerRepository{record: ports.CustomerRecord{ID: "customer-1", BusinessID: "business-1"}},
+		contextCatalogRepository{},
+		contextMessageRepository{},
+	)
+	builder.CatalogAI = contextCatalogAIRepository{
+		manifest: ports.CatalogAIManifest{TotalActiveItems: 2},
+		page: ports.CatalogAIProjectionPage{Items: []ports.CatalogAIProjectionBundle{{
+			Item: ports.CatalogItemRecord{ID: "only-one", BusinessID: "business-1", CatalogID: "catalog-1", Name: "Item", Status: "active", Attributes: []byte(`{}`)},
+		}}},
+	}
+	_, err := builder.Build(context.Background(), ports.CustomerSalesContextInput{
+		BusinessID: "business-1", ConversationID: "conversation-1", Text: "اعرض المنتجات",
+	})
+	if err == nil {
+		t.Fatal("Build exposed a catalog projection whose item count disagreed with the active manifest")
+	}
+}
