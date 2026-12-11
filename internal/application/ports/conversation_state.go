@@ -5,7 +5,9 @@ import (
 	"time"
 )
 
-type ConversationFocus struct {
+// ConversationReference is a historical entity reference used to resolve
+// follow-up language. It is not a current product selection or retrieval key.
+type ConversationReference struct {
 	Type      string  `json:"type"`
 	ID        string  `json:"id"`
 	CatalogID *string `json:"catalog_id,omitempty"`
@@ -13,12 +15,16 @@ type ConversationFocus struct {
 	Name      *string `json:"name,omitempty"`
 }
 
+// ConversationFocus is retained only to decode legacy focus JSON from older
+// conversation_state rows. New code must use ConversationReference.
+type ConversationFocus = ConversationReference
+
 type ConversationStateRecord struct {
 	BusinessID     string
 	ConversationID string
-	Focus          *ConversationFocus
-	Previous       []ConversationFocus
-	Comparison     *ConversationComparison
+	Focus          *ConversationReference  `json:"-"`
+	Previous       []ConversationReference `json:"previous,omitempty"`
+	Comparison     *ConversationComparison  `json:"-"`
 	Preferences    []StatePreference
 	Constraints    []StateConstraint
 	Pending        []StatePending
