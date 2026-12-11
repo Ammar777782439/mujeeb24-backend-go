@@ -121,9 +121,7 @@ func (p *ConversationMediaIngestionProcessor) processOne(ctx context.Context, it
 	}
 	_, err = p.Attachments.MarkReady(ctx, item.BusinessID, item.AttachmentID)
 	return err
-}
-
-func (p *ConversationMediaIngestionProcessor) handleProviderFailure(ctx context.Context, item ports.ClaimedMessageAttachmentIngestion, assetID string, cause error) error {
+}func (p *ConversationMediaIngestionProcessor) handleProviderFailure(ctx context.Context, item ports.ClaimedMessageAttachmentIngestion, assetID string, cause error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
