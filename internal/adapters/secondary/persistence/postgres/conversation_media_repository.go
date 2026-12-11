@@ -116,7 +116,7 @@ func (r *ConversationMediaIngestionRepository) MarkMediaReady(ctx context.Contex
 		RETURNING id::text, business_id::text, purpose, media_kind, storage_provider,
 		          storage_key, mime_type, size_bytes, sha256, COALESCE(width,0), COALESCE(height,0),
 		          status, upload_expires_at, deleted_at, created_at, updated_at
-	`, businessID, mediaAssetID, verified.MimeType, verified.SizeBytes, verified.SHA256, verified.Width, verified.Height, conversationKindForMIME(verified.MimeType)).Scan(
+	`, businessID, mediaAssetID, verified.MimeType, verified.SizeBytes, verified.SHA256, verified.Width, verified.Height, verified.Kind).Scan(
 		&asset.ID, &asset.BusinessID, &asset.Purpose, &asset.Kind, &asset.StorageProvider,
 		&asset.StorageKey, &asset.MimeType, &asset.SizeBytes, &asset.SHA256,
 		&asset.Width, &asset.Height, &asset.Status, &asset.UploadExpiresAt,
@@ -132,7 +132,7 @@ func (r *ConversationMediaIngestionRepository) MarkMediaReady(ctx context.Contex
 // and integration fixtures. New conversation flows use MarkMediaReady.
 func (r *ConversationMediaIngestionRepository) MarkImageReady(ctx context.Context, businessID, mediaAssetID string, verified ports.VerifiedImage) (ports.MediaAsset, error) {
 	return r.MarkMediaReady(ctx, businessID, mediaAssetID, ports.VerifiedConversationMedia{
-		MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256,
+		Kind: "image", MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256,
 		Width: verified.Width, Height: verified.Height,
 	})
 }
@@ -159,7 +159,7 @@ func conversationKindForMIME(mimeType string) string {
 }
 
 func validConversationMediaMetadata(media ports.VerifiedConversationMedia) bool {
-	if media.SizeBytes < 1 || media.SizeBytes > 25*1024*1024 || len(media.SHA256) != 32 {
+	if !validConversationAttachmentKind(media.Kind) || !conversationKindMatchesMIME(media.MimeType, media.Kind) || media.SizeBytes < 1 || media.SizeBytes > 25*1024*1024 || len(media.SHA256) != 32 {
 		return false
 	}
 	switch media.MimeType {
