@@ -527,3 +527,39 @@ func TestAutoReplyServiceRejectsUnimplementedLeadDraft(t *testing.T) {
 		t.Fatal("unimplemented draft must not change conversation state")
 	}
 }
+
+
+func TestPersistValidatedProposalStateStoresReferencesWithoutCurrentFocus(t *testing.T) {
+	states := &stubStateRepository{record: ports.ConversationStateRecord{
+		BusinessID: "business-1",
+		ConversationID: "conversation-1",
+		Focus: &ports.ConversationFocus{Type: "item", ID: "old-item"},
+		Previous: []ports.ConversationFocus{{Type: "item", ID: "older-item"}},
+		Comparison: &ports.ConversationComparison{Type: "selected_set", IDs: []string{"old-item", "older-item"}},
+	}}
+	service := &AutoReplyService{StateRepository: states}
+	variantID := "variant-current"
+	offerID := "offer-current"
+	ctx := &ports.CustomerSalesContext{CatalogEvidence: []ports.CustomerSalesCatalogEvidence{{
+		Reference: "item-current", Name: "الباقة الحالية",
+	}}}
+	proposal := ports.CapabilityDecision{Selected: []ports.SelectedReference{{
+		ItemID: "item-current", VariantID: &variantID, OfferID: &offerID,
+	}}}
+	if err := service.persistValidatedProposalState(context.Background(), &states.record, "business-1", "conversation-1", proposal, ctx); err != nil {
+		t.Fatalf("persistValidatedProposalState: %v", err)
+	}
+	if states.saved == nil {
+		t.Fatal("expected state to be persisted")
+	}
+	if states.saved.Focus != nil || states.saved.Comparison != nil {
+		t.Fatalf("legacy focus/comparison selectors were not cleared: %#v", states.saved)
+	}
+	if len(states.saved.Previous) != 2 {
+		t.Fatalf("expected existing and newly selected references, got %#v", states.saved.Previous)
+	}
+	last := states.saved.Previous[len(states.saved.Previous)-1]
+	if last.Type != "offer" || last.ID != offerID || last.ItemID == nil || *last.ItemID != "item-current" {
+		t.Fatalf("selected offer was not preserved as a historical reference: %#v", last)
+	}
+}
