@@ -817,19 +817,25 @@ func (c *Client) ResolveInboundMediaSource(ctx context.Context, providerConversa
 			if kindErr != nil {
 				return ports.InboundMediaSource{}, kindErr
 			}
-			if string(kind) != expectedKind {
+			if string(kind) != expectedKind &&
+				!(kind == channel.AttachmentFile && expectedKind == string(channel.AttachmentDocument)) &&
+				!(kind == channel.AttachmentDocument && expectedKind == string(channel.AttachmentFile)) {
 				return ports.InboundMediaSource{}, fmt.Errorf("%w: provider attachment kind does not match the stored reference", ErrInvalidResponse)
 			}
+			// SocialAPI may normalize document payloads to its generic "file"
+			// transport type. Preserve the webhook's logical kind after this
+			// narrowly scoped compatibility check.
+			resolvedKind := expectedKind
 			if mediaID, isSocialAPI, mediaErr := c.socialAPIInboundMediaID(message.AttachmentURL); isSocialAPI {
 				if mediaErr != nil {
 					return ports.InboundMediaSource{}, fmt.Errorf("%w: invalid SocialAPI media URL", ErrInvalidResponse)
 				}
-				return ports.InboundMediaSource{ProviderMediaID: mediaID, Kind: string(kind)}, nil
+				return ports.InboundMediaSource{ProviderMediaID: mediaID, Kind: resolvedKind}, nil
 			}
 			if err := validateInboundMediaURL(message.AttachmentURL); err != nil {
 				return ports.InboundMediaSource{}, fmt.Errorf("%w: provider attachment URL is invalid", ErrInvalidResponse)
 			}
-			return ports.InboundMediaSource{URL: message.AttachmentURL, Kind: string(kind)}, nil
+			return ports.InboundMediaSource{URL: message.AttachmentURL, Kind: resolvedKind}, nil
 		}
 		if !response.Pagination.HasMore {
 			return ports.InboundMediaSource{}, ErrInboundMediaNotFound
