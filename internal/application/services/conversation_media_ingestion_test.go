@@ -62,6 +62,16 @@ func (f *conversationMediaAssetsFake) CreatePendingIngestion(context.Context, po
 func (f *conversationMediaAssetsFake) GetAsset(context.Context, string, string) (ports.MediaAsset, error) {
 	return f.asset, nil
 }
+func (f *conversationMediaAssetsFake) MarkMediaReady(_ context.Context, _, _ string, verified ports.VerifiedConversationMedia) (ports.MediaAsset, error) {
+	f.marked = ports.VerifiedImage{MimeType: verified.MimeType, SizeBytes: verified.SizeBytes, SHA256: verified.SHA256, Width: verified.Width, Height: verified.Height}
+	f.asset.Status = "ready"
+	f.asset.MimeType = verified.MimeType
+	f.asset.SizeBytes = verified.SizeBytes
+	f.asset.SHA256 = verified.SHA256
+	f.asset.Width = verified.Width
+	f.asset.Height = verified.Height
+	return f.asset, nil
+}
 func (f *conversationMediaAssetsFake) MarkImageReady(_ context.Context, _, _ string, verified ports.VerifiedImage) (ports.MediaAsset, error) {
 	f.marked = verified
 	f.asset.Status = "ready"
