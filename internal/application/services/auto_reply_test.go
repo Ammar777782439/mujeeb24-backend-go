@@ -354,9 +354,9 @@ func (s *stubStateRepository) UpsertValidated(_ context.Context, record ports.Co
 	return record, nil
 }
 
-// End-to-end regression for the blocked greeting: stored focus on Basic +
-// general answer citing both offers and the parent catalog must be enqueued,
-// with the stored focus preserved (NO_REFERENCE changes nothing).
+// End-to-end regression for the blocked greeting: legacy focus on Basic must
+// not block a general answer citing both offers; validated selections become
+// historical references and the old focus/comparison selectors are cleared.
 func TestAutoReplyServiceEnqueuesGeneralAnswerAfterFocus(t *testing.T) {
 	states := &stubStateRepository{record: ports.ConversationStateRecord{
 		BusinessID: "business-1", ConversationID: "conversation-1",
@@ -395,6 +395,12 @@ func TestAutoReplyServiceEnqueuesGeneralAnswerAfterFocus(t *testing.T) {
 	}
 	if !result.Enqueued || outbox.calls != 1 || result.Action != "answer" {
 		t.Fatalf("general answer must be enqueued, got %#v outbox_calls=%d", result, outbox.calls)
+	}
+	if states.saved == nil || states.saved.Focus != nil || states.saved.Comparison != nil {
+		t.Fatalf("legacy focus/comparison selectors were not cleared after validated selection: %#v", states.saved)
+	}
+	if len(states.saved.Previous) != 2 {
+		t.Fatalf("expected both selected items to be retained as history references, got %#v", states.saved.Previous)
 	}
 }
 
